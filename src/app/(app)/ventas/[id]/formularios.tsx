@@ -449,3 +449,47 @@ export function FormProgramarEntrega({ id, fecha, hora, lugar }: { id: number; f
     </form>
   );
 }
+
+export function FormCorregirCompra({ id, vehiculoId, moneda, valor, tc }: { id: number; vehiculoId: number; moneda: "USD" | "ARS"; valor: number; tc: number }) {
+  const [r, enviar] = useActionState(a.corregirCompraAccion.bind(null, id, vehiculoId), INICIAL);
+  const [monedaSel, setMoneda] = useState(moneda);
+  return (
+    <details className="mt-3 border-t border-linea pt-3">
+      <summary className="cursor-pointer text-sm font-medium">Editar</summary>
+      <form action={enviar} className="mt-3 flex flex-col gap-3">
+        <p className="text-sm text-apagado">
+          Si el valor de compra o el dólar fijado se cargaron mal, corregilos acá: se rehace el reparto de esta venta y lo que se le debe al
+          inversor o al consignante. Si ya se le pagó, primero anulá ese pago en Caja.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="campo">
+            Moneda
+            <select name="monedaCompra" value={monedaSel} onChange={(e) => setMoneda(e.target.value as "USD" | "ARS")}>
+              <option value="USD">USD</option>
+              <option value="ARS">ARS</option>
+            </select>
+          </label>
+          <label className="campo">
+            Valor de compra ({monedaSel === "USD" ? "USD" : "$"}) *
+            <InputMoneda name="valorCompra" defaultValue={valor} required />
+          </label>
+          <label className="campo">
+            Dólar blue fijado *
+            <InputMoneda name="tcIngreso" defaultValue={tc} required />
+          </label>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <Mensaje r={r} />
+          <BotonConfirmar
+            className="btn-secundario ml-auto"
+            titulo="¿Editar la compra?"
+            detalle="Cambia el costo del auto y se rehace el reparto de su venta: la ganancia y lo que se le debe al inversor o al consignante. Queda en el historial."
+            confirmar="Editar"
+          >
+            Editar
+          </BotonConfirmar>
+        </div>
+      </form>
+    </details>
+  );
+}
