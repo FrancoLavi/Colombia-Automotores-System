@@ -21,6 +21,24 @@ function revalidar(id: number) {
   revalidatePath("/");
 }
 
+/** R6 (excepción) + V7: corrige la compra del auto de una venta cerrada y rehace su reparto. */
+export async function corregirCompraAccion(id: number, vehiculoId: number, _: Resultado, fd: FormData): Promise<Resultado> {
+  const u = await requerirUsuario();
+  const r = await ejecutar(async () => {
+    await svc.corregirCompraVendido(u.id, vehiculoId, {
+      monedaCompra: opcion(fd, "monedaCompra", ["ARS", "USD"] as const, "ARS"),
+      valorCompra: importeRequerido(fd, "valorCompra", "Valor de compra"),
+      tcIngreso: importeRequerido(fd, "tcIngreso", "Dólar blue fijado"),
+    });
+    return "Compra corregida: se rehízo el reparto de la venta.";
+  });
+  revalidar(id);
+  revalidatePath(`/stock/${vehiculoId}`);
+  revalidatePath("/patrimonio", "layout");
+  revalidatePath("/caja", "layout");
+  return r;
+}
+
 export async function crearVentaAccion(_: Resultado, fd: FormData): Promise<Resultado> {
   const u = await requerirUsuario();
   let id = 0;

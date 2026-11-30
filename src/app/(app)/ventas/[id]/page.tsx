@@ -14,7 +14,7 @@ import { Ayuda, BotonQuitar, ChipAlerta, ChipEstado } from "@/components/ui";
 import { Telefono } from "../../contactos/chips";
 import { ChipOperacion } from "../chip";
 import { quitarGastoVentaAccion, quitarPagoAccion } from "../actions";
-import { FormCaer, FormCerrar, FormCobrar, FormEntregar, FormGastoVenta, FormPago, FormPermuta, FormPrecio, FormProgramarEntrega } from "./formularios";
+import { FormCaer, FormCerrar, FormCobrar, FormCorregirCompra, FormEntregar, FormGastoVenta, FormPago, FormPermuta, FormPrecio, FormProgramarEntrega } from "./formularios";
 
 const IMPACTO: Record<string, string> = {
   SENIA: "Caja",
@@ -303,6 +303,16 @@ export default async function OperacionPage({ params }: { params: Promise<{ id: 
               }
               valor={m(l.sobreprecio)}
             />
+            {/* R6 + V7: en una venta cerrada de un auto de un inversor o en consignación, la compra se corrige rehaciendo el reparto. */}
+            {f.liquidacion && (v.tipoIngreso === "CONSIGNACION" || (v.tipoIngreso === "COMPRA" && f.financista?.tipo === "INVERSOR")) && (
+              <FormCorregirCompra
+                id={id}
+                vehiculoId={v.id}
+                moneda={v.monedaCompra}
+                valor={v.monedaCompra === "USD" ? (v.valorCompraUsd ?? 0) : v.valorCompraArs}
+                tc={v.tcIngreso}
+              />
+            )}
           </div>
           <div className="flex min-w-72 flex-1 flex-col gap-2.5">
             <h2 className="text-lg font-semibold">Reparto</h2>
