@@ -74,3 +74,32 @@ export const CONCEPTOS_GASTO_VENTA = [
 export function totalOperacion(precio: number, gastos: { importe: number }[]): number {
   return r2(precio + gastos.reduce((a, g) => a + g.importe, 0));
 }
+
+export interface AjusteValorDeToma {
+  /** Valor nuevo − valor que se le reconoció al cliente en la venta. */
+  diferencia: number;
+  /** HU-4.4: con el precio y lo que pagó fijos, el cliente entregó más (le debemos) o menos (nos debe). */
+  cliente: { tipo: "A_PAGAR" | "A_COBRAR"; importe: number } | null;
+  /** K12: si el usado quedó a cuenta del inversor, su capital en efectivo de esa venta cambia al revés. */
+  capitalInversor: number;
+}
+
+/**
+ * HU-4.4 + K12: corregir el valor de toma de un usado después de cerrar la venta. El valor del usado
+ * es lo que se le reconoció al cliente, así que si cambia, cambia lo que el cliente cubrió: la
+ * diferencia queda como cuenta con él. Si el usado quedó a nombre del inversor que financiaba el
+ * auto vendido, es capital suyo puesto en el usado: lo que se le devuelve en plata se mueve al revés.
+ * Así no aparece ni desaparece plata.
+ *
+ * Expresado en dólares, el valor redondeado a centavos (o a dólares enteros) no vuelve exacto a los
+ * mismos pesos: una diferencia de menos de medio dólar (`tolerancia` = dólar ÷ 2) es el mismo valor.
+ */
+export function ajusteValorDeToma(a: { anterior: number; nuevo: number; aCuentaDelInversor: boolean; tolerancia?: number }): AjusteValorDeToma {
+  const cruda = Math.round((a.nuevo - a.anterior) * 100) / 100;
+  const diferencia = Math.abs(cruda) < (a.tolerancia ?? 0) ? 0 : cruda;
+  return {
+    diferencia,
+    cliente: diferencia === 0 ? null : { tipo: diferencia > 0 ? "A_PAGAR" : "A_COBRAR", importe: Math.abs(diferencia) },
+    capitalInversor: a.aCuentaDelInversor && diferencia !== 0 ? -diferencia : 0,
+  };
+}

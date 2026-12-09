@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, eq, ne } from "drizzle-orm";
-import { db, schema as s } from "@/db";
+import { db, schema as s, type Tx } from "@/db";
 import { auditar } from "@/lib/auditoria";
 import { compraDolarizada, r2 } from "@/domain/negocio";
 import { numeroOperacion } from "@/domain/ventas";
@@ -32,6 +32,31 @@ export interface ResultadoDolarizacion {
   /** K11: caja del salón (caja − lo que es de inversores y consignantes) antes y después. */
   cajaSalonAntes: number;
   cajaSalonDespues: number;
+}
+
+/**
+ * K10/K12: suma un ajuste a lo que se le debe al inversor de capital por una venta. Si todavía no
+ * se le pagó, se ajusta lo pendiente; si ya se le pagó, queda un saldo nuevo en Cuentas pendientes
+ * (a pagarle si es positivo, a que lo reintegre si es negativo).
+ */
+export async function ajustarCapitalDelInversor(t: Tx, liquidacionId: number, participeId: number, ajuste: number): Promise<"PENDIENTE_AJUSTADO" | "SALDO_NUEVO"> {
+  const [pendiente] = await t
+    .select()
+    .from(s.distribuciones)
+    .where(
+      and(
+        eq(s.distribuciones.liquidacionId, liquidacionId),
+        eq(s.distribuciones.participeId, participeId),
+        eq(s.distribuciones.tipo, "CAPITAL"),
+        eq(s.distribuciones.estado, "PENDIENTE"),
+      ),
+    );
+  if (pendiente) {
+    await t.update(s.distribuciones).set({ importe: r2(pendiente.importe + ajuste) }).where(eq(s.distribuciones.id, pendiente.id));
+    return "PENDIENTE_AJUSTADO";
+  }
+  await t.insert(s.distribuciones).values({ liquidacionId, participeId, tipo: "CAPITAL", importe: r2(ajuste), estado: "PENDIENTE" });
+  return "SALDO_NUEVO";
 }
 
 class Simulacion extends Error {
@@ -74,12 +99,7 @@ export async function dolarizarCapitalVentasCerradas(usuarioId: number, aplicar:
         if (ajuste === 0) continue;
 
         const dists = await t.select().from(s.distribuciones).where(eq(s.distribuciones.liquidacionId, liq.id));
-        const capitalPendiente = dists.find((d) => d.participeId === inversor.id && d.tipo === "CAPITAL" && d.estado === "PENDIENTE");
-        if (capitalPendiente) {
-          await t.update(s.distribuciones).set({ importe: r2(capitalPendiente.importe + ajuste) }).where(eq(s.distribuciones.id, capitalPendiente.id));
-        } else {
-          await t.insert(s.distribuciones).values({ liquidacionId: liq.id, participeId: inversor.id, tipo: "CAPITAL", importe: ajuste, estado: "PENDIENTE" });
-        }
+        const como = await ajustarCapitalDelInversor(t, liq.id, inversor.id, ajuste);
         const delSalon = dists.find((d) => d.participeId === salon.id && d.tipo === "GANANCIA");
         if (delSalon) await t.update(s.distribuciones).set({ importe: r2(delSalon.importe - ajuste) }).where(eq(s.distribuciones.id, delSalon.id));
 
@@ -96,7 +116,7 @@ export async function dolarizarCapitalVentasCerradas(usuarioId: number, aplicar:
         });
         ajustes.push({
           venta, operacionId: op.id, dominio: v.dominio, inversor: inversor.nombre, compra: v.valorCompraArs, tcIngreso: v.tcIngreso, tcVenta: liq.tcVenta,
-          antes: liq.diferenciaCambio, despues, ajuste, como: capitalPendiente ? "PENDIENTE_AJUSTADO" : "SALDO_NUEVO",
+          antes: liq.diferenciaCambio, despues, ajuste, como,
         });
       }
 

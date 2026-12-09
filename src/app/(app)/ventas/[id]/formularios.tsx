@@ -493,3 +493,51 @@ export function FormCorregirCompra({ id, vehiculoId, moneda, valor, tc }: { id: 
     </details>
   );
 }
+
+/** HU-4.4 + K12: corrige el valor de toma de un usado recibido en esta venta, mientras sigue en stock. */
+export function FormCorregirUsado({
+  id, vehiculoId, auto, moneda, valor, tc, tomado,
+}: { id: number; vehiculoId: number; auto: string; moneda: "USD" | "ARS"; valor: number; tc: number; tomado: number }) {
+  const [r, enviar] = useActionState(a.corregirUsadoAccion.bind(null, id, vehiculoId), INICIAL);
+  const [monedaSel, setMoneda] = useState(moneda);
+  return (
+    <details className="border-t border-linea pt-3">
+      <summary className="cursor-pointer text-sm font-medium">Editar el valor del {auto}</summary>
+      <form action={enviar} className="mt-3 flex flex-col gap-3">
+        <p className="text-sm text-apagado">
+          Se tomó por {pesos(tomado)}: es lo que se le reconoció al cliente. Si cambiás el importe, la diferencia queda como cuenta con el cliente y, si el
+          usado es del inversor, se ajusta lo que se le devuelve en plata. Si solo cambiás la moneda o el dólar con el mismo importe en pesos, no cambia nada
+          más.
+        </p>
+        <div className="grid gap-3 sm:grid-cols-3">
+          <label className="campo">
+            Moneda
+            <select name="monedaCompra" value={monedaSel} onChange={(e) => setMoneda(e.target.value as "USD" | "ARS")}>
+              <option value="USD">USD</option>
+              <option value="ARS">ARS</option>
+            </select>
+          </label>
+          <label className="campo">
+            Valor de toma ({monedaSel === "USD" ? "USD" : "$"}) *
+            <InputMoneda name="valorCompra" defaultValue={valor} required />
+          </label>
+          <label className="campo">
+            Dólar blue fijado *
+            <InputMoneda name="tcIngreso" defaultValue={tc} required />
+          </label>
+        </div>
+        <div className="flex items-center justify-between gap-3">
+          <Mensaje r={r} />
+          <BotonConfirmar
+            className="btn-secundario ml-auto"
+            titulo={`¿Editar el valor del ${auto}?`}
+            detalle="Cambia lo que se le reconoció al cliente por el usado. Si cambia el importe, queda la diferencia como cuenta con el cliente y se ajusta el capital del inversor. Queda en el historial."
+            confirmar="Editar"
+          >
+            Editar
+          </BotonConfirmar>
+        </div>
+      </form>
+    </details>
+  );
+}

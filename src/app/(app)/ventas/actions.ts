@@ -134,6 +134,23 @@ export async function quitarPagoAccion(id: number, pagoId: number): Promise<Resu
   return r;
 }
 
+export async function corregirUsadoAccion(id: number, vehiculoId: number, _: Resultado, fd: FormData): Promise<Resultado> {
+  const u = await requerirUsuario();
+  const r = await ejecutar(async () => {
+    await svc.corregirUsadoTomado(u.id, id, vehiculoId, {
+      monedaCompra: opcion(fd, "monedaCompra", ["ARS", "USD"] as const, "ARS"),
+      valorCompra: importeRequerido(fd, "valorCompra", "Valor de toma"),
+      tcIngreso: importeRequerido(fd, "tcIngreso", "Dólar blue fijado"),
+    });
+    return "Valor de toma corregido.";
+  });
+  revalidar(id);
+  revalidatePath(`/stock/${vehiculoId}`);
+  revalidatePath("/patrimonio", "layout");
+  revalidatePath("/caja", "layout");
+  return r;
+}
+
 export async function cerrarAccion(id: number, _: Resultado, fd: FormData): Promise<Resultado> {
   const u = await requerirUsuario();
   const r = await ejecutar(async () => {
