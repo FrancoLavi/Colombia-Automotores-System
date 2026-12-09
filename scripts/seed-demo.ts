@@ -55,6 +55,8 @@ function protecciones() {
 
 protecciones();
 
+/** El dólar de la demo: el mismo al comprar y al vender (ver cerrarOperacion, K10). */
+const TC_DEMO = 1450;
 const PASSWORD_DEMO = process.env.DEMO_PASSWORD ?? "demo1234";
 const EMAIL_DEMO = process.env.DEMO_EMAIL ?? "demo@salondemo.test";
 
@@ -348,7 +350,7 @@ async function main() {
         fechaIngreso: iso(diasAtras(a.dias)),
         monedaCompra: "ARS",
         valorCompra: a.valor,
-        tcIngreso: 1450,
+        tcIngreso: TC_DEMO,
         ubicacion: "SALON",
         observaciones: null,
       },
@@ -407,7 +409,7 @@ async function main() {
         fechaIngreso: iso(diasAtras(opts.dias)),
         monedaCompra: "ARS",
         valorCompra: opts.usado.valor,
-        tcIngreso: 1450,
+        tcIngreso: TC_DEMO,
         ubicacion: "SALON",
         observaciones: null,
       });
@@ -438,7 +440,10 @@ async function main() {
         cobradoAhora: true,
       });
     }
-    await ventas.cerrarOperacion(U, opId, null);
+    // K10: desde el PR #43, una venta de un auto de inversor no cierra sin el dólar del día:
+    // el capital se le devuelve dolarizado al dólar del cierre. Se usa el mismo que el de la
+    // compra para que la demo no arrastre diferencias de cambio que confundan las cifras.
+    await ventas.cerrarOperacion(U, opId, TC_DEMO);
     if (opts.entregar !== false) await ventas.entregarOperacion(U, opId, diasAtras(opts.dias - 2));
     fechasOperacion.push({ id: opId, dias: opts.dias });
     return opId;
