@@ -41,7 +41,7 @@ describe("venta completa: seña + permuta + crédito + efectivo", () => {
   });
 
   it("no cierra incompleta ni acepta pagos de más", async () => {
-    await expect(ven.cerrarOperacion(U, op, 1_550)).rejects.toThrow(/Faltan cubrir \$ 5\.600\.000/);
+    await expect(ven.cerrarOperacion(U, op, 1_500)).rejects.toThrow(/Faltan cubrir \$ 5\.600\.000/);
     await expect(
       ven.agregarPago(U, op, { tipo: "EFECTIVO", importe: 9_000_000, fecha: "2026-10-12", medio: "EFECTIVO", banco: null, vence: null, cobradoAhora: true }),
     ).rejects.toThrow(/Supera el precio/);
@@ -49,7 +49,7 @@ describe("venta completa: seña + permuta + crédito + efectivo", () => {
 
   it("cierra: liquida 7,5 % inversor + resto salón y deja el crédito a cobrar", async () => {
     await ven.agregarPago(U, op, { tipo: "EFECTIVO", importe: 5_600_000, fecha: "2026-10-12", medio: "EFECTIVO", banco: null, vence: null, cobradoAhora: true });
-    await ven.cerrarOperacion(U, op, 1_550);
+    await ven.cerrarOperacion(U, op, 1_500);
     const f = (await ven.fichaOperacion(op))!;
     expect(f.op.estado).toBe("CERRADA");
     expect(f.v.estado).toBe("VENDIDO");
@@ -92,7 +92,7 @@ describe("K12: el usado a cuenta del capital solo si queda a nombre del inversor
     // El usado lo toma el salón para sí: paga con él parte del auto del inversor.
     await ven.tomarUsado(U, op, { ...base, dominio: "RST456", marca: "Chevrolet", modelo: "Onix", anio: 2018, participeId: SALON, monedaCompra: "ARS", valorCompra: 5_000_000, tcIngreso: 1_500 });
     await ven.agregarPago(U, op, { tipo: "EFECTIVO", importe: 7_000_000, fecha: "2026-10-12", medio: "EFECTIVO", banco: null, vence: null, cobradoAhora: true });
-    await ven.cerrarOperacion(U, op, 1_550);
+    await ven.cerrarOperacion(U, op, 1_500);
 
     const f = (await ven.fichaOperacion(op))!;
     expect(f.capitalReinvertido).toBe(0);
@@ -118,7 +118,7 @@ describe("K12 en cadena: el inversor reinvierte venta tras venta", () => {
     ops.push(op);
     cruce = await ven.tomarUsado(U, op, { ...base, dominio: "KL111CR", marca: "Chevrolet", modelo: "Cruze", anio: 2017, participeId: INVERSOR, monedaCompra: "ARS", valorCompra: 4_000_000, tcIngreso: 1_500 });
     await ven.agregarPago(U, op, { tipo: "EFECTIVO", importe: 8_000_000, fecha: "2026-10-12", medio: "EFECTIVO", banco: null, vence: null, cobradoAhora: true });
-    await ven.cerrarOperacion(U, op, 1_550);
+    await ven.cerrarOperacion(U, op, 1_500);
 
     const f = (await ven.fichaOperacion(op))!;
     expect(f.liquidacion).toMatchObject({ regla: "INVERSOR_BASE", parteInversor: 750_000, parteSalon: 1_250_000 });
@@ -132,7 +132,7 @@ describe("K12 en cadena: el inversor reinvierte venta tras venta", () => {
     ops.push(op);
     corsa = await ven.tomarUsado(U, op, { ...base, dominio: "KL222CO", marca: "Chevrolet", modelo: "Corsa", anio: 2013, participeId: INVERSOR, monedaCompra: "ARS", valorCompra: 1_500_000, tcIngreso: 1_500 });
     await ven.agregarPago(U, op, { tipo: "EFECTIVO", importe: 3_500_000, fecha: "2026-10-20", medio: "EFECTIVO", banco: null, vence: null, cobradoAhora: true });
-    await ven.cerrarOperacion(U, op, 1_550);
+    await ven.cerrarOperacion(U, op, 1_500);
 
     const f = (await ven.fichaOperacion(op))!;
     // El Cruze entró por permuta: su capital es el valor de toma, sin los gastos (K10).
@@ -190,7 +190,7 @@ describe("operación caída y consignación", () => {
     const cliente = await con.crearContacto(U, { ...contacto, nombre: "Comprador", telefono: "2914443333" });
     const op = await ven.crearOperacion(U, { contactoId: cliente, vehiculoId: auto, precioVenta: 9_000_000, observaciones: null });
     await ven.agregarPago(U, op, { tipo: "TRANSFERENCIA", importe: 9_000_000, fecha: "2026-10-14", medio: "BANCO", banco: null, vence: null, cobradoAhora: true });
-    await ven.cerrarOperacion(U, op, null);
+    await ven.cerrarOperacion(U, op, 1_500);
     const f = (await ven.fichaOperacion(op))!;
     expect(f.financista!.id).toBe(SALON);
     expect(f.liquidacion).toMatchObject({ regla: "SALON_TOTAL", ganancia: 1_000_000, parteSalon: 1_000_000, parteInversor: 0 });

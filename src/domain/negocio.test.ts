@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { costoTotal, precioSugerido, compraEnPesos, liquidar, deudasPorVenta, reliquidarPorCompra, cambiosDeDistribucion, margenUsd, cobertura, patrimonio, diasEnStock } from "./negocio";
+import { costoTotal, precioSugerido, compraEnPesos, compraDolarizada, conDiferenciaCambio, liquidar, deudasPorVenta, reliquidarPorCompra, cambiosDeDistribucion, margenUsd, cobertura, patrimonio, diasEnStock } from "./negocio";
 
 describe("costo y precio", () => {
   it("suma compra y gastos, sin los extraordinarios", () => {
@@ -249,5 +249,44 @@ describe("corregir la compra de un auto ya vendido (R6, V7)", () => {
       [{ tipo: "CAPITAL", destino: "INVERSOR", importe: 10_000_000 }],
     );
     expect(cambios).toEqual([{ accion: "QUITAR", id: 2 }]);
+  });
+});
+
+describe("el capital del inversor se devuelve dolarizado (K10)", () => {
+  // V-0026: compra USD 13.505 al dólar 1.555, vendida en $ 27.600.000 con el dólar a 1.660.
+  const compra = 21_000_275;
+
+  it("los pesos de la compra se pasan a dólares al dólar de la compra y vuelven al dólar del cierre", () => {
+    expect(compraDolarizada(compra, 1_555, 1_660)).toBe(22_418_300);
+    // Comprado en pesos: igual, se dolariza.
+    expect(compraDolarizada(10_000_000, 1_000, 1_200)).toBe(12_000_000);
+    // Si el dólar bajó, recibe menos pesos.
+    expect(compraDolarizada(10_000_000, 1_000, 900)).toBe(9_000_000);
+  });
+
+  it("el reparto sigue en pesos y la diferencia de cambio la absorbe el salón", () => {
+    const l = liquidar({ costo: compra, precio: 27_600_000, financista: "INVERSOR", tipoIngreso: "COMPRA", margen: 0.15 });
+    const d = conDiferenciaCambio(l, compraDolarizada(compra, 1_555, 1_660) - compra);
+    expect(d.parteInversor).toBe(1_575_020.63); // 7,5 % del costo al dólar de la compra
+    expect(d.diferenciaCambio).toBe(1_418_025);
+    expect(d.parteSalon).toBe(3_606_679.37);
+    expect(d.ganancia).toBe(5_181_700);
+    // Todo cierra con el precio: capital dolarizado + lo del inversor + lo del salón.
+    const capital = 22_418_300;
+    expect(Math.round((capital + d.parteInversor + d.parteSalon) * 100) / 100).toBe(27_600_000);
+    const deudas = deudasPorVenta(d, { financista: "INVERSOR", capitalInversor: capital });
+    expect(deudas).toEqual([
+      { tipo: "CAPITAL", destino: "INVERSOR", importe: 22_418_300 },
+      { tipo: "GANANCIA", destino: "INVERSOR", importe: 1_575_020.63 },
+      { tipo: "GANANCIA", destino: "SALON", importe: 3_606_679.37 },
+    ]);
+  });
+
+  it("con el dólar más bajo, el salón se queda con la diferencia", () => {
+    const l = liquidar({ costo: 10_000_000, precio: 12_000_000, financista: "INVERSOR", tipoIngreso: "COMPRA", margen: 0.15 });
+    const d = conDiferenciaCambio(l, compraDolarizada(10_000_000, 1_000, 900) - 10_000_000);
+    expect(d.diferenciaCambio).toBe(-1_000_000);
+    expect(d.parteInversor).toBe(750_000);
+    expect(d.parteSalon).toBe(2_250_000);
   });
 });

@@ -39,10 +39,16 @@ describe("corregir la compra de un auto ya vendido (R6, V7)", () => {
     const v = (await db.query.vehiculos.findFirst({ where: eq(s.vehiculos.id, id) }))!;
     expect(v).toMatchObject({ valorCompraArs: 10_000_000, valorCompraUsd: 10_000, tcIngreso: 1_000 });
     const l = (await db.query.liquidaciones.findFirst({ where: eq(s.liquidaciones.id, liq.id) }))!;
-    expect(l).toMatchObject({ regla: "INVERSOR_BASE", costo: 10_000_000, ganancia: 2_000_000, parteInversor: 750_000, parteSalon: 1_250_000, tcIngreso: 1_000, costoUsd: 10_000 });
+    // El reparto se rehace en pesos al dólar corregido: 7,5 % de 10 M para el inversor.
+    // K10: el capital sigue siendo USD 10.000 al dólar del cierre (1.555) = 15.550.000; los 5.550.000 de
+    // diferencia de cambio los absorbe el salón.
+    expect(l).toMatchObject({
+      regla: "INVERSOR_BASE", costo: 10_000_000, ganancia: -3_550_000, parteInversor: 750_000, parteSalon: -4_300_000,
+      diferenciaCambio: 5_550_000, tcIngreso: 1_000, costoUsd: 10_000,
+    });
     const deudas = await deudasDe(liq.id);
-    expect(deudas.map((d) => [d.tipo, d.importe, d.estado]).sort()).toEqual([["CAPITAL", 10_000_000, "PENDIENTE"], ["GANANCIA", 750_000, "PENDIENTE"]]);
-    expect((await caja.patrimonio()).deudaInversores).toBe(10_750_000);
+    expect(deudas.map((d) => [d.tipo, d.importe, d.estado]).sort()).toEqual([["CAPITAL", 15_550_000, "PENDIENTE"], ["GANANCIA", 750_000, "PENDIENTE"]]);
+    expect((await caja.patrimonio()).deudaInversores).toBe(16_300_000);
 
     // T1: queda en el historial del auto y de la venta.
     const historial = await db.select().from(s.auditoria).where(eq(s.auditoria.entidadId, id));
@@ -59,7 +65,7 @@ describe("corregir la compra de un auto ya vendido (R6, V7)", () => {
 
     await caja.anularMovimiento(U, mov, "Estaba mal el dólar de la compra");
     await ven.corregirCompraVendido(U, id, { monedaCompra: "USD", valorCompra: 10_000, tcIngreso: 1_000 });
-    expect((await deudasDe(liq.id)).reduce((a, d) => a + d.importe, 0)).toBe(10_750_000);
+    expect((await deudasDe(liq.id)).reduce((a, d) => a + d.importe, 0)).toBe(16_300_000);
   });
 
   it("no corrige autos del salón ni autos que siguen en stock", async () => {

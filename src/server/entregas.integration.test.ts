@@ -141,7 +141,7 @@ describe("gastos de venta y entrega programada", () => {
     await expect(
       ven.agregarPago(U, op, { tipo: "EFECTIVO", importe: 200_000, fecha: "2026-10-20", medio: "EFECTIVO", banco: null, vence: null, cobradoAhora: true }),
     ).rejects.toThrow(/faltan cubrir solo \$ 150\.000/);
-    await expect(ven.cerrarOperacion(U, op, null)).rejects.toThrow(/Faltan cubrir \$ 150\.000/);
+    await expect(ven.cerrarOperacion(U, op, 1_500)).rejects.toThrow(/Faltan cubrir \$ 150\.000/);
 
     // Sacar un gasto que deja los pagos por encima del total no se permite.
     const gestoria = f.gastosVenta.find((g) => g.concepto === "Gestoría")!;
@@ -152,7 +152,7 @@ describe("gastos de venta y entrega programada", () => {
     expect(f.total).toBe(12_250_000);
 
     await ven.agregarPago(U, op, { tipo: "EFECTIVO", importe: 50_000, fecha: "2026-10-20", medio: "EFECTIVO", banco: null, vence: null, cobradoAhora: true });
-    await ven.cerrarOperacion(U, op, null);
+    await ven.cerrarOperacion(U, op, 1_500);
     f = (await ven.fichaOperacion(op))!;
     expect(f.liquidacion).toMatchObject({ precio: 12_000_000, costo: 10_000_000, ganancia: 2_000_000 });
     const aPagar = await db
