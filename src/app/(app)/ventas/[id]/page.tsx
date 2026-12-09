@@ -14,7 +14,7 @@ import { Ayuda, BotonQuitar, ChipAlerta, ChipEstado } from "@/components/ui";
 import { Telefono } from "../../contactos/chips";
 import { ChipOperacion } from "../chip";
 import { quitarGastoVentaAccion, quitarPagoAccion } from "../actions";
-import { FormCaer, FormCerrar, FormCobrar, FormCorregirCompra, FormEntregar, FormGastoVenta, FormPago, FormPermuta, FormPrecio, FormProgramarEntrega } from "./formularios";
+import { FormCaer, FormCerrar, FormCobrar, FormCorregirCompra, FormCorregirUsado, FormEntregar, FormGastoVenta, FormPago, FormPermuta, FormPrecio, FormProgramarEntrega } from "./formularios";
 
 const IMPACTO: Record<string, string> = {
   SENIA: "Caja",
@@ -235,6 +235,22 @@ export default async function OperacionPage({ params }: { params: Promise<{ id: 
             </table>
           </div>
         )}
+        {/* HU-4.4 + K12: con la venta cerrada, el valor de un usado que sigue en stock se corrige desde acá. */}
+        {(op.estado === "CERRADA" || op.estado === "ENTREGADA") &&
+          f.pagos
+            .filter(({ p, permuta }) => p.tipo === "PERMUTA" && permuta && ["POR_INGRESAR", "DISPONIBLE", "RESERVADO"].includes(permuta.estado))
+            .map(({ p, permuta: u }) => (
+              <FormCorregirUsado
+                key={p.id}
+                id={id}
+                vehiculoId={u!.id}
+                auto={`${u!.marca} ${u!.modelo}`}
+                moneda={u!.monedaCompra}
+                valor={u!.monedaCompra === "USD" ? (u!.valorCompraUsd ?? 0) : u!.valorCompraArs}
+                tc={u!.tcIngreso}
+                tomado={p.importe}
+              />
+            ))}
         <div className="flex flex-col gap-2">
           <div className="flex justify-between text-sm">
             <b>Cubierto</b>

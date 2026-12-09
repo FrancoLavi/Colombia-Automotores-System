@@ -6,9 +6,10 @@ import { hoyIso, fechaHora } from "@/lib/formato";
 import { cambiosDeDistribucion, cobertura, compraDolarizada, compraEnPesos, conDiferenciaCambio, costoTotal, deudasPorVenta, liquidar, margenUsd, precioSugerido, r2, reliquidarPorCompra, type Liquidacion } from "@/domain/negocio";
 import { capitalDelInversor, deudaConConsignante, gastosDelDueno } from "@/domain/caja";
 import type { TipoParticipe } from "@/domain/negocio";
-import { ABIERTAS, faltantesParaCerrar, numeroOperacion, seCobraAlRegistrar, totalOperacion, validarPagoNuevo, ETIQUETA_PAGO, type EstadoOperacion, type TipoPago } from "@/domain/ventas";
+import { ABIERTAS, ajusteValorDeToma, faltantesParaCerrar, numeroOperacion, seCobraAlRegistrar, totalOperacion, validarPagoNuevo, ETIQUETA_PAGO, type EstadoOperacion, type TipoPago } from "@/domain/ventas";
 import { alarmaEntrega, pendientesParaEntregar } from "@/domain/entregas";
 import { registrarValorDeVenta } from "./valores";
+import { ajustarCapitalDelInversor } from "./capital-dolarizado";
 import { ErrorNegocio } from "./errores";
 import { exigirFondos, fotoFondos } from "./fondos";
 import { obtenerParametros } from "./parametros";
@@ -148,6 +149,9 @@ export async function fichaOperacion(id: number) {
           tipoIngreso: s.vehiculos.tipoIngreso,
           participeId: s.vehiculos.participeId,
           valorCompraArs: s.vehiculos.valorCompraArs,
+          valorCompraUsd: s.vehiculos.valorCompraUsd,
+          monedaCompra: s.vehiculos.monedaCompra,
+          tcIngreso: s.vehiculos.tcIngreso,
         },
       })
       .from(s.pagosOperacion)
@@ -709,6 +713,82 @@ export async function corregirCompraVendido(usuarioId: number, vehiculoId: numbe
       despues: { regla: l.regla, costo: l.costo, ganancia: l.ganancia, parteInversor: l.parteInversor, parteSalon: l.parteSalon },
       descripcion: `Liquidación rehecha por corrección de la compra del ${etiqueta} · ganancia $ ${liq.ganancia.toLocaleString("es-AR")} → $ ${l.ganancia.toLocaleString("es-AR")}`,
     });
+    await exigirFondos(t, antesFondos);
+  });
+}
+
+/**
+ * HU-4.4 + K12: corrige el valor de toma (y su moneda o dólar) de un usado recibido en una venta ya
+ * cerrada, mientras el usado sigue en stock. El valor del usado es lo que se le reconoció al cliente:
+ * se corrige el pago de la venta y, si cambia el importe, la diferencia queda como cuenta con el
+ * cliente y, si el usado es del inversor que financiaba, se ajusta su capital en plata (K12). Con la
+ * venta abierta se quita el usado y se vuelve a tomar.
+ */
+export async function corregirUsadoTomado(usuarioId: number, operacionId: number, vehiculoId: number, d: CorreccionCompra) {
+  await db.transaction(async (t) => {
+    const antesFondos = await fotoFondos(t);
+    const op = await t.query.operaciones.findFirst({ where: eq(s.operaciones.id, operacionId) });
+    if (!op) throw new ErrorNegocio("La venta no existe");
+    if (op.estado !== "CERRADA" && op.estado !== "ENTREGADA") {
+      throw new ErrorNegocio("Con la venta abierta, quitá el usado de los pagos y volvé a tomarlo con el valor correcto");
+    }
+    const pago = await t.query.pagosOperacion.findFirst({
+      where: and(eq(s.pagosOperacion.operacionId, operacionId), eq(s.pagosOperacion.vehiculoPermutaId, vehiculoId), eq(s.pagosOperacion.tipo, "PERMUTA")),
+    });
+    const u = await t.query.vehiculos.findFirst({ where: eq(s.vehiculos.id, vehiculoId) });
+    if (!pago || !u) throw new ErrorNegocio("Ese usado no se tomó en esta venta");
+    if (!["POR_INGRESAR", "DISPONIBLE", "RESERVADO"].includes(u.estado)) {
+      throw new ErrorNegocio("Ese usado ya no está en stock: su valor quedó en la liquidación de su propia venta");
+    }
+    const liq = (await t.query.liquidaciones.findFirst({ where: eq(s.liquidaciones.operacionId, operacionId) }))!;
+    const financista = (await t.query.participes.findFirst({ where: eq(s.participes.id, liq.participeId) }))!;
+    const cliente = (await t.query.contactos.findFirst({ where: eq(s.contactos.id, op.contactoId) }))!;
+
+    const compra = compraEnPesos(d.valorCompra, d.monedaCompra, d.tcIngreso);
+    const ajuste = ajusteValorDeToma({
+      anterior: pago.importe,
+      nuevo: compra.ars,
+      aCuentaDelInversor: financista.tipo === "INVERSOR" && u.participeId === financista.id,
+      tolerancia: d.monedaCompra === "USD" ? d.tcIngreso / 2 : 0,
+    });
+    // Mismo valor expresado en dólares: se conservan los pesos que se le reconocieron al cliente.
+    const ars = ajuste.diferencia === 0 ? pago.importe : compra.ars;
+    const venta = numeroOperacion(operacionId);
+    const etiqueta = `${u.marca} ${u.modelo}${u.dominio ? ` ${u.dominio}` : ""}`;
+
+    const [despues] = await t
+      .update(s.vehiculos)
+      .set({ monedaCompra: d.monedaCompra, valorCompraUsd: d.monedaCompra === "USD" ? compra.usd : null, valorCompraArs: ars, tcIngreso: d.tcIngreso })
+      .where(eq(s.vehiculos.id, vehiculoId))
+      .returning();
+    if (ajuste.diferencia !== 0) {
+      await t.update(s.pagosOperacion).set({ importe: ars }).where(eq(s.pagosOperacion.id, pago.id));
+    }
+    if (ajuste.cliente) {
+      await t.insert(s.cuentasPendientes).values({
+        tipo: ajuste.cliente.tipo,
+        origen: "MANUAL",
+        contraparte: nombre(cliente),
+        contactoId: cliente.id,
+        vehiculoId: op.vehiculoId,
+        operacionId,
+        importe: ajuste.cliente.importe,
+        saldo: ajuste.cliente.importe,
+        notas: `${venta}: el ${etiqueta} se tomó por $ ${pago.importe.toLocaleString("es-AR")} y se corrigió a $ ${ars.toLocaleString("es-AR")}`,
+      });
+    }
+    if (ajuste.capitalInversor !== 0) await ajustarCapitalDelInversor(t, liq.id, financista.id, ajuste.capitalInversor);
+
+    await auditar(t, {
+      usuarioId, entidad: "vehiculo", entidadId: vehiculoId, accion: "MODIFICAR",
+      antes: { monedaCompra: u.monedaCompra, valorCompraUsd: u.valorCompraUsd, valorCompraArs: u.valorCompraArs, tcIngreso: u.tcIngreso },
+      despues: { monedaCompra: despues.monedaCompra, valorCompraUsd: despues.valorCompraUsd, valorCompraArs: despues.valorCompraArs, tcIngreso: despues.tcIngreso },
+      descripcion: `Valor de toma corregido desde ${venta}`,
+    });
+    const partes = [`Valor de toma del ${etiqueta}: $ ${pago.importe.toLocaleString("es-AR")} → $ ${ars.toLocaleString("es-AR")} (dólar $ ${d.tcIngreso.toLocaleString("es-AR")})`];
+    if (ajuste.cliente) partes.push(ajuste.cliente.tipo === "A_PAGAR" ? `se le debe al cliente $ ${ajuste.cliente.importe.toLocaleString("es-AR")}` : `el cliente debe $ ${ajuste.cliente.importe.toLocaleString("es-AR")}`);
+    if (ajuste.capitalInversor) partes.push(`capital de ${financista.nombre} ${ajuste.capitalInversor > 0 ? "+" : "−"}$ ${Math.abs(ajuste.capitalInversor).toLocaleString("es-AR")}`);
+    await auditar(t, { usuarioId, entidad: ENTIDAD, entidadId: operacionId, accion: "MODIFICAR", descripcion: partes.join(" · ") });
     await exigirFondos(t, antesFondos);
   });
 }

@@ -142,7 +142,7 @@ export default async function FichaPage({ params }: { params: Promise<{ id: stri
                 {v.tipoIngreso === "CONSIGNACION" ? "Pactado con el dueño" : "Valor de compra"}{" "}
                 <span className="text-apagado">
                   · dólar $ {v.tcIngreso.toLocaleString("es-AR")}
-                  {v.valorCompraUsd ? ` · ${usd(v.valorCompraUsd)}` : ""}
+                  {` · ${usd(v.valorCompraUsd ?? Math.round((v.valorCompraArs / v.tcIngreso) * 100) / 100)}`}
                 </span>
               </>
             }

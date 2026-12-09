@@ -6,6 +6,7 @@ import { hoyIso } from "@/lib/formato";
 import { costoTotal, compraEnPesos, diasEnStock, margenUsd, precioSugerido, r2 } from "@/domain/negocio";
 import { capitalDelInversor, compraSaleDeCaja, efectoCambioFinancista, gastosDelDueno, type PagadorGasto } from "@/domain/caja";
 import { coincideAuto, opcionesAuto } from "@/domain/autos";
+import { numeroOperacion } from "@/domain/ventas";
 import {
   alertasVehiculo,
   faltantesParaHabilitar,
@@ -396,13 +397,29 @@ export async function actualizarVehiculo(usuarioId: number, id: number, d: Datos
       (antes.estado === "VENDIDO" || antes.estado === "ENTREGADO") &&
       (nuevos.valorCompraArs !== antes.valorCompraArs || nuevos.tcIngreso !== antes.tcIngreso || nuevos.monedaCompra !== antes.monedaCompra)
     ) {
-      throw new ErrorNegocio("El auto ya se vendió: el valor de compra y el dólar se corrigen con \"Corregir compra\" en la ficha del auto, que también rehace el reparto de la venta");
+      throw new ErrorNegocio("El auto ya se vendió: el valor de compra y el dólar se corrigen con \"Editar\" en la Liquidación de su venta, que también rehace el reparto");
+    }
+    // HU-4.4 + K12: el valor de un usado tomado en una venta es lo que se le reconoció al cliente (y, si
+    // es del inversor, su capital puesto en él). Cambiarlo acá descuadraría esa venta. Expresado en
+    // dólares, los pesos recalculados pueden diferir unos centavos: menos de medio dólar es lo mismo.
+    const tomado = !!antes.operacionOrigenId;
+    if (
+      antes.operacionOrigenId &&
+      (Math.abs(nuevos.valorCompraArs - antes.valorCompraArs) >= antes.tcIngreso / 2 || nuevos.tcIngreso !== antes.tcIngreso || nuevos.monedaCompra !== antes.monedaCompra)
+    ) {
+      throw new ErrorNegocio(
+        `Este auto se tomó como parte de pago en la ${numeroOperacion(antes.operacionOrigenId)}: su valor y su dólar se corrigen desde esa venta, que también ajusta lo del cliente y del inversor`,
+      );
     }
     await verificarDominio(t, d.dominio, id);
     const participeId = await financistaValido(t, d);
     const cambiaFinancista = participeId !== antes.participeId && antes.tipoIngreso !== "CONSIGNACION" && d.tipoIngreso !== "CONSIGNACION";
     const detalleCambio = cambiaFinancista ? await registrarCambioFinancista(t, usuarioId, antes, participeId, cambio) : "";
-    const [despues] = await t.update(s.vehiculos).set({ ...camposVehiculo(d), participeId }).where(eq(s.vehiculos.id, id)).returning();
+    // En un usado tomado, el valor guardado queda tal cual (se corrige desde su venta).
+    const valorGuardado = tomado
+      ? { monedaCompra: antes.monedaCompra, valorCompraUsd: antes.valorCompraUsd, valorCompraArs: antes.valorCompraArs, tcIngreso: antes.tcIngreso }
+      : {};
+    const [despues] = await t.update(s.vehiculos).set({ ...nuevos, ...valorGuardado, participeId }).where(eq(s.vehiculos.id, id)).returning();
     if (despues.prendado !== antes.prendado) await sincronizarPapeles(t, id, despues.prendado);
     await auditar(t, {
       usuarioId, entidad: ENTIDAD, entidadId: id, accion: "MODIFICAR", antes, despues,

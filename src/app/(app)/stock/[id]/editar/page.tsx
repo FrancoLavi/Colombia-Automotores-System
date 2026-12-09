@@ -4,6 +4,7 @@ import { requerirUsuario } from "@/lib/auth";
 import { datosFormulario, fichaVehiculo, marcasUsadas } from "@/server/vehiculos";
 import { saldosActuales } from "@/server/caja";
 import { VehiculoForm } from "../../vehiculo-form";
+import { numeroOperacion } from "@/domain/ventas";
 import { editarVehiculoAccion } from "../../actions";
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
@@ -33,6 +34,7 @@ export default async function EditarVehiculoPage({ params }: { params: Promise<{
         contactos={contactos}
         marcas={marcas}
         inicial={{ ...v, valorCompraUsd: v.valorCompraUsd ?? null }}
+        tomadoEn={v.operacionOrigenId ? { operacionId: v.operacionOrigenId, numero: numeroOperacion(v.operacionOrigenId) } : null}
         cambio={
           ficha.puesto
             ? {

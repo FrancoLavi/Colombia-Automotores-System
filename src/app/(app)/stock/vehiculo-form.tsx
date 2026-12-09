@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useRef, useState } from "react";
 import { InputMoneda, textoMoneda } from "@/components/input-moneda";
 import { INICIAL, type Resultado } from "@/lib/form";
@@ -64,6 +65,7 @@ export function VehiculoForm({
   inicial,
   tcSugerido,
   cambio,
+  tomadoEn,
 }: {
   accion: (r: Resultado, fd: FormData) => Promise<Resultado>;
   participes: Participe[];
@@ -72,6 +74,8 @@ export function VehiculoForm({
   inicial?: InicialVehiculo;
   tcSugerido?: number | null;
   cambio?: DatosCambioFinancia;
+  /** HU-4.4 + K12: si se tomó como parte de pago, la venta desde la que se corrige su valor. */
+  tomadoEn?: { operacionId: number; numero: string } | null;
 }) {
   const [r, enviar] = useActionState(accion, INICIAL);
   const esNuevo = !inicial;
@@ -87,6 +91,7 @@ export function VehiculoForm({
   async function cambioFecha(f: string) {
     // Mientras se tipea el año, el input pasa por fechas como 0002-01-01: no se consulta.
     if (!f || Number(f.slice(0, 4)) < 2000) return;
+    if (tomadoEn) return; // HU-4.4: el dólar de un usado tomado es el de la venta, no se recalcula acá
     const esta = ++consulta.current;
     if (f >= hoyIso()) {
       if (tcSugerido) setTc(textoMoneda(tcSugerido));
@@ -302,27 +307,52 @@ export function VehiculoForm({
             Fecha de ingreso
             <input type="date" name="fechaIngreso" defaultValue={inicial?.fechaIngreso ?? hoyIso()} onChange={(e) => void cambioFecha(e.target.value)} />
           </label>
-          <label className="campo">
-            Moneda
-            <span className="flex items-center gap-2">
-              <Bandera moneda={moneda} />
-              <select name="monedaCompra" value={moneda} onChange={(e) => setMoneda(e.target.value as "ARS" | "USD")}>
-                <option value="USD">USD</option>
-                <option value="ARS">ARS</option>
-              </select>
-            </span>
-          </label>
-          <label className="campo">
-            {etiquetaValor} *
-            <InputMoneda name="valorCompra" value={valor} onChange={setValor} required />
-          </label>
-          <label className="campo">
-            Dólar blue fijado *
-            <InputMoneda name="tcIngreso" value={tc} onChange={setTc} required />
-          </label>
+          {tomadoEn ? (
+            <>
+              {/* HU-4.4 + K12: es lo que se le reconoció al cliente; se manda tal cual y se corrige desde la venta. */}
+              <input type="hidden" name="monedaCompra" value={moneda} />
+              <input type="hidden" name="valorCompra" value={valor} />
+              <input type="hidden" name="tcIngreso" value={tc} />
+              <div className="campo sm:col-span-1 lg:col-span-3">
+                Valor de toma
+                <p className="text-sm">
+                  {conversion && (
+                    <>
+                      <b className="num">{pesos(conversion.ars)}</b> ({usd(conversion.usd)} al dólar {nTc.toLocaleString("es-AR")}).{" "}
+                    </>
+                  )}
+                  <span className="text-apagado">
+                    Es lo que se le reconoció al cliente en la {tomadoEn.numero}: se corrige desde{" "}
+                    <Link href={`/ventas/${tomadoEn.operacionId}`}>esa venta</Link>, que también ajusta lo del cliente y del inversor.
+                  </span>
+                </p>
+              </div>
+            </>
+          ) : (
+            <>
+              <label className="campo">
+                Moneda
+                <span className="flex items-center gap-2">
+                  <Bandera moneda={moneda} />
+                  <select name="monedaCompra" value={moneda} onChange={(e) => setMoneda(e.target.value as "ARS" | "USD")}>
+                    <option value="USD">USD</option>
+                    <option value="ARS">ARS</option>
+                  </select>
+                </span>
+              </label>
+              <label className="campo">
+                {etiquetaValor} *
+                <InputMoneda name="valorCompra" value={valor} onChange={setValor} required />
+              </label>
+              <label className="campo">
+                Dólar blue fijado *
+                <InputMoneda name="tcIngreso" value={tc} onChange={setTc} required />
+              </label>
+            </>
+          )}
         </div>
         {avisoTc && <p className="text-sm text-aviso-texto">{avisoTc}</p>}
-        {conversion && (
+        {conversion && !tomadoEn && (
           <p className="text-sm text-suave">
             Equivale a <b className="num text-tinta">{pesos(conversion.ars)}</b> ({usd(conversion.usd)}). Precio sugerido sin gastos:{" "}
             <b className="num text-tinta">{pesos(precioSugerido(conversion.ars))}</b>.
