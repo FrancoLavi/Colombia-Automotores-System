@@ -4,6 +4,7 @@ import { requerirUsuario } from "@/lib/auth";
 import { vistaMoneda } from "@/lib/moneda";
 import { desglosePatrimonio } from "@/server/caja";
 import { r2 } from "@/domain/negocio";
+import { esGastoDeVentaAPagar } from "@/domain/caja";
 import { ChipEstado } from "@/components/ui";
 import { Icono, type NombreIcono } from "@/components/iconos-caja";
 import { FormFiltros } from "@/components/filtros";
@@ -122,7 +123,8 @@ function Salon({ d, m }: { d: Desglose; m: Moneda }) {
   const c = p.conciliacion;
   const deInversores = d.autos.filter((a) => a.capitalInversor > 0);
   const consignantes = d.aPagar.filter((x) => x.c.origen === "CONSIGNANTE");
-  const terceros = d.aPagar.filter((x) => x.c.origen !== "CONSIGNANTE");
+  // Los gastos de venta a pagar ya están restados en la caja del salón (K11).
+  const terceros = d.aPagar.filter((x) => x.c.origen !== "CONSIGNANTE" && !esGastoDeVentaAPagar(x.c));
   return (
     <>
       {/* Por qué Caja y Patrimonio dicen distinto "del salón": se parte de la caja y se suma lo demás. */}
@@ -131,7 +133,7 @@ function Salon({ d, m }: { d: Desglose; m: Moneda }) {
         <p className="pb-2 text-sm text-suave">
           En Caja, “del salón” es solo la plata líquida. Acá se le suma lo que el salón tiene en autos y lo que le deben, y se resta lo que debe.
         </p>
-        <Linea icono="salon" texto="Caja del salón" detalle="Efectivo + banco, menos lo que es de inversores y consignantes" href="/caja/saldo/salon" importe={c.cajaSalon} m={m} signo={c.cajaSalon < 0 ? "−" : "+"} />
+        <Linea icono="salon" texto="Caja del salón" detalle="Efectivo + banco, menos lo que es de inversores y consignantes y los gastos de venta a pagar" href="/caja/saldo/salon" importe={c.cajaSalon} m={m} signo={c.cajaSalon < 0 ? "−" : "+"} />
         <Linea icono="auto" texto="Lo que el salón tiene en autos en stock" detalle="Sus autos al costo, más los gastos que les puso a los autos de los inversores" href="/patrimonio/desglose/autos" importe={c.autos} m={m} />
         <Linea icono="cuenta" texto={`A cobrar (${d.aCobrar.length})`} detalle="Créditos y saldos que todavía no entraron" href="/caja/cuentas#cobrar" importe={c.aCobrar} m={m} />
         <Linea icono="cuenta" texto={`A pagar a terceros (${terceros.length})`} detalle="Vendedores, proveedores, gastos a pagar" href="/caja/cuentas#terceros" importe={c.aPagar} m={m} signo="−" />

@@ -64,7 +64,7 @@ export default async function CajaPage({ searchParams }: { searchParams: Promise
             <span className="text-[13px] text-apagado max-sm:hidden">{x.pie ? `${x.pie} · ` : ""}Ver de dónde sale →</span>
           </Link>
         ))}
-        {/* K11: de la plata que hay, la que es del salón. El resto se les debe a los inversores. */}
+        {/* K11: de la plata que hay, la que es del salón. El resto es de inversores, consignantes o gastos de venta a pagar. */}
         <div className="tarjeta relative flex flex-col gap-1.5 border-tinta transition-colors hover:bg-fondo max-sm:flex-row max-sm:flex-wrap max-sm:items-center max-sm:justify-between max-sm:py-3">
           {/* Por encima del enlace que cubre la tarjeta, para que la ayuda se pueda abrir. */}
           <span className="relative z-10 flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-apagado">
@@ -72,11 +72,11 @@ export default async function CajaPage({ searchParams }: { searchParams: Promise
               <Icono nombre="salon" className="size-[18px]" />
             </span>
             Del salón
-            <Ayuda>De la plata que hay en caja, lo que es del salón: se descuenta lo que se les debe a los inversores (su capital y su ganancia) y a los consignantes (lo pactado) por autos ya vendidos. Es solo plata líquida: en Patrimonio el salón suma además sus autos y lo que le deben, por eso ahí da otro número.</Ayuda>
+            <Ayuda>De la plata que hay en caja, lo que es del salón: se descuenta lo que se les debe a los inversores (su capital y su ganancia) y a los consignantes (lo pactado) por autos ya vendidos, y los gastos de venta (gestoría, transferencia) que pagó el cliente y todavía no se le pagaron al gestor. Es solo plata líquida: en Patrimonio el salón suma además sus autos y lo que le deben, por eso ahí da otro número.</Ayuda>
           </span>
           <span className={`num text-xl sm:text-3xl ${p.cajaSalon < 0 ? "text-aviso-texto" : ""}`}>{m(p.cajaSalon)}</span>
           <Link href="/caja/saldo/salon" className="text-[13px] text-apagado no-underline after:absolute after:inset-0 max-sm:basis-full">
-            {p.ajeno === 0 ? "Toda la caja es del salón" : `${m(p.ajeno)} son de inversores${p.deudaConsignantes ? " y consignantes" : ""}`} · Ver de dónde sale →
+            {p.ajeno === 0 ? "Toda la caja es del salón" : `${m(p.ajeno)} no son del salón: ${[p.deudaInversores && "inversores", p.deudaConsignantes && "consignantes", p.deudaGastosVenta && "gastos de venta a pagar"].filter(Boolean).join(", ")}`} · Ver de dónde sale →
           </Link>
         </div>
       </section>

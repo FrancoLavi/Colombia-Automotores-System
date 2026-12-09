@@ -86,7 +86,7 @@ export default async function PatrimonioPage({ searchParams }: { searchParams: P
         <TarjetaEnlace href="/patrimonio/desglose/liquido" pie="Ver qué lo compone" className="gap-1.5">
           <Titulo icono="efectivo">Disponible en caja</Titulo>
           <span className={`num text-3xl ${p.caja.total < 0 ? "text-aviso-texto" : ""}`}>{m(p.caja.total)}</span>
-          <span className="text-[13px] text-apagado">{p.deudaInversores > 0 ? `Del salón ${m(p.cajaSalon)}` : "Todo del salón"}</span>
+          <span className="text-[13px] text-apagado">{p.ajeno !== 0 ? `Del salón ${m(p.cajaSalon)}` : "Todo del salón"}</span>
         </TarjetaEnlace>
       </section>
 

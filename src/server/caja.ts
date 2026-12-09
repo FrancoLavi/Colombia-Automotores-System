@@ -5,6 +5,7 @@ import { auditar } from "@/lib/auditoria";
 import { r2 } from "@/domain/negocio";
 import {
   cajaDelSalon,
+  esGastoDeVentaAPagar,
   capitalDelInversor,
   conSaldoAcumulado,
   cuentaEnPatrimonio,
@@ -512,7 +513,7 @@ export async function patrimonio() {
   const [movs, autos, cuentas, pendientes] = await Promise.all([
     db.select({ sentido: s.movimientosCaja.sentido, medio: s.movimientosCaja.medio, importe: s.movimientosCaja.importe, anulado: s.movimientosCaja.anulado }).from(s.movimientosCaja),
     stockConCosto(),
-    db.select({ tipo: s.cuentasPendientes.tipo, origen: s.cuentasPendientes.origen, saldo: s.cuentasPendientes.saldo }).from(s.cuentasPendientes).where(eq(s.cuentasPendientes.estado, "ABIERTA")),
+    db.select({ tipo: s.cuentasPendientes.tipo, origen: s.cuentasPendientes.origen, operacionId: s.cuentasPendientes.operacionId, saldo: s.cuentasPendientes.saldo }).from(s.cuentasPendientes).where(eq(s.cuentasPendientes.estado, "ABIERTA")),
     pendientesPorPagar(),
   ]);
   const caja = saldos(movs);
@@ -529,8 +530,11 @@ export async function patrimonio() {
   // Lo que se le debe al dueño de un auto en consignación ya vendido: también es plata de la caja
   // que no es del salón (K11, S7). Es una cuenta a pagar, así que en el patrimonio ya resta.
   const deudaConsignantes = r2(cuentas.filter((c) => c.tipo === "A_PAGAR" && c.origen === "CONSIGNANTE").reduce((a, c) => a + c.saldo, 0));
+  // Gastos de venta que pagó el cliente y todavía no se le pagaron al gestor: plata de paso (K11).
+  // También son cuentas a pagar, así que el patrimonio ya los resta.
+  const deudaGastosVenta = r2(cuentas.filter(esGastoDeVentaAPagar).reduce((a, c) => a + c.saldo, 0));
   const piezas = { caja: caja.total, stock, capitalInversores, aCobrar, aPagar, deudaInversores };
-  const cajaSalon = cajaDelSalon(caja.total, deudaInversores + deudaConsignantes);
+  const cajaSalon = cajaDelSalon(caja.total, deudaInversores + deudaConsignantes + deudaGastosVenta);
   const salon = patrimonioSalon(piezas);
   return {
     caja,
@@ -545,8 +549,9 @@ export async function patrimonio() {
     aPagar,
     deudaInversores,
     deudaConsignantes,
-    /** Plata de la caja que no es del salón: de inversores y consignantes por autos vendidos. */
-    ajeno: r2(deudaInversores + deudaConsignantes),
+    deudaGastosVenta,
+    /** Plata de la caja que no es del salón: de inversores y consignantes por autos vendidos, y gastos de venta a pagar. */
+    ajeno: r2(deudaInversores + deudaConsignantes + deudaGastosVenta),
     /** K3: todo lo que hay, sea del salón o de los inversores. */
     total: patrimonioTotal(piezas),
     /** K11: de ese total, lo que es del salón. */
@@ -556,7 +561,7 @@ export async function patrimonio() {
      * lo que el salón tiene en autos y lo que le deben, y resta lo que debe a terceros.
      * cajaSalon + autos + aCobrar − aPagar = salon.
      */
-    conciliacion: { cajaSalon, autos: r2(stock - capitalInversores), aCobrar, aPagar: r2(aPagar - deudaConsignantes) },
+    conciliacion: { cajaSalon, autos: r2(stock - capitalInversores), aCobrar, aPagar: r2(aPagar - deudaConsignantes - deudaGastosVenta) },
   };
 }
 

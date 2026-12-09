@@ -103,7 +103,7 @@ export function faltaDeFondos(antes: Fondos, despues: Fondos, moneda: (n: number
   const salonDespues = r2(despues.efectivo + despues.banco - despues.ajena);
   if (empeora(salonAntes, salonDespues)) {
     const medio = despues.efectivo < antes.efectivo ? "el efectivo" : despues.banco < antes.banco ? "el banco" : "la caja";
-    return `No alcanza la plata del salón en ${medio}: de la caja, ${moneda(antes.ajena)} son de inversores o consignantes por autos vendidos y al salón le quedan ${moneda(Math.max(0, salonAntes))}. Faltarían ${moneda(-salonDespues)}. Primero hay que cobrar lo pendiente o que los socios pongan plata (Aporte).`;
+    return `No alcanza la plata del salón en ${medio}: de la caja, ${moneda(antes.ajena)} son de inversores o consignantes por autos vendidos, o gastos de venta a pagar, y al salón le quedan ${moneda(Math.max(0, salonAntes))}. Faltarían ${moneda(-salonDespues)}. Primero hay que cobrar lo pendiente o que los socios pongan plata (Aporte).`;
   }
   return null;
 }
@@ -347,11 +347,21 @@ export function patrimonioSalon(p: PiezasPatrimonio): number {
 
 /**
  * K11: la caja del salón. La caja guarda plata que no es suya: lo que se les debe a los
- * inversores por autos ya vendidos. Mientras el auto está en stock su capital no se descuenta
- * de la caja, porque no está en la caja: está en el auto.
+ * inversores y a los consignantes por autos ya vendidos, y los gastos de venta (gestoría,
+ * transferencia) que pagó el cliente y el salón todavía no le pagó al gestor. Mientras el auto
+ * está en stock su capital no se descuenta de la caja, porque no está en la caja: está en el auto.
  */
-export function cajaDelSalon(cajaTotal: number, deudaInversores: number): number {
-  return r2(cajaTotal - deudaInversores);
+export function cajaDelSalon(cajaTotal: number, ajeno: number): number {
+  return r2(cajaTotal - ajeno);
+}
+
+/**
+ * K11: un gasto de venta a pagar (gestoría, transferencia) es plata del cliente que pasa por la
+ * caja camino al gestor: no es del salón. Se reconoce por ser un gasto a pagar atado a una venta;
+ * los gastos de un auto (taller, chapa) no tienen venta y son deuda propia del salón.
+ */
+export function esGastoDeVentaAPagar(c: { tipo: string; origen: string; operacionId: number | null }): boolean {
+  return c.tipo === "A_PAGAR" && c.origen === "GASTO" && c.operacionId != null;
 }
 
 // ---------- Balance del salón en un período (HU-8.1) ----------

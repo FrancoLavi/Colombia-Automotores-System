@@ -89,7 +89,7 @@ export default async function InicioPage({ searchParams }: { searchParams: Promi
           <span className="text-[13px] text-apagado">
             Efectivo {m(t.patrimonio.caja.efectivo)} · Banco {m(t.patrimonio.caja.banco)}
             {t.patrimonio.aCobrar > 0 && ` · a cobrar ${m(t.patrimonio.aCobrar)}`}
-            {t.patrimonio.deudaInversores > 0 && ` · del salón ${m(t.patrimonio.cajaSalon)}`}
+            {t.patrimonio.ajeno !== 0 && ` · del salón ${m(t.patrimonio.cajaSalon)}`}
           </span>
         </TarjetaEnlace>
         <TarjetaEnlace href="/patrimonio" pie="Ver patrimonio" className="gap-2.5">

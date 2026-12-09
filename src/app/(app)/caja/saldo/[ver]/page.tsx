@@ -10,7 +10,8 @@ import { leerNumero } from "@/lib/form";
 import { detalleSaldo, listarCuentas, patrimonio, pendientesPorPagar } from "@/server/caja";
 import { fecha } from "@/lib/formato";
 import { r2 } from "@/domain/negocio";
-import { esEditable, ETIQUETA_CATEGORIA, type FiltroDetalle, type Medio } from "@/domain/caja";
+import { esEditable, esGastoDeVentaAPagar, ETIQUETA_CATEGORIA, type FiltroDetalle, type Medio } from "@/domain/caja";
+import { numeroOperacion } from "@/domain/ventas";
 import { Vacio } from "@/components/ilustraciones";
 import { Icono, InsigniaMovimiento, type NombreIcono } from "@/components/iconos-caja";
 
@@ -278,6 +279,7 @@ async function DelSalon({ m }: { m: Moneda }) {
   const [p, pendientes, cuentas] = await Promise.all([patrimonio(), pendientesPorPagar(), listarCuentas({ tipo: "A_PAGAR" })]);
   const deInversores = pendientes.filter((x) => x.participe.tipo === "INVERSOR");
   const deConsignantes = cuentas.filter((x) => x.c.origen === "CONSIGNANTE");
+  const gastosVenta = cuentas.filter((x) => esGastoDeVentaAPagar(x.c));
   const c = p.conciliacion;
 
   return (
@@ -289,8 +291,10 @@ async function DelSalon({ m }: { m: Moneda }) {
           </span>
           <span className="num font-semibold">{m(p.caja.total)}</span>
         </div>
-        {deInversores.length + deConsignantes.length === 0 && (
-          <p className="border-t border-linea py-2.5 text-sm text-apagado">No se les debe nada a inversores ni a consignantes: toda la plata de la caja es del salón.</p>
+        {deInversores.length + deConsignantes.length + gastosVenta.length === 0 && (
+          <p className="border-t border-linea py-2.5 text-sm text-apagado">
+            No se les debe nada a inversores ni a consignantes, ni hay gastos de venta a pagar: toda la plata de la caja es del salón.
+          </p>
         )}
         {deInversores.map((g) => (
           <div key={g.d.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-linea py-2.5 text-sm">
@@ -316,13 +320,27 @@ async function DelSalon({ m }: { m: Moneda }) {
             <span className="num text-aviso-texto">− {m(x.saldo)}</span>
           </div>
         ))}
+        {/* K11: la gestoría la pagó el cliente junto con el auto; está en la caja camino al gestor. */}
+        {gastosVenta.map(({ c: x, auto }) => (
+          <div key={x.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-linea py-2.5 text-sm">
+            <span className="flex flex-wrap items-center gap-x-1.5">
+              Menos gasto de venta a pagar: <b>{x.contraparte}</b> ·
+              <Link href={`/ventas/${x.operacionId}`} className="num">
+                {numeroOperacion(x.operacionId!)}
+              </Link>
+              {auto?.id && <AutoEnLinea auto={auto} />}
+            </span>
+            <span className="num text-aviso-texto">− {m(x.saldo)}</span>
+          </div>
+        ))}
         <div className="flex items-center justify-between gap-2 border-t-2 border-tinta py-2.5">
           <b>Del salón</b>
           <b className={`num text-xl ${p.cajaSalon < 0 ? "text-aviso-texto" : ""}`}>{m(p.cajaSalon)}</b>
         </div>
         <p className="pt-1 text-[13px] text-apagado">
           Lo que los inversores tienen en autos todavía en stock no se descuenta: esa plata no está en la caja, está en el auto. Una línea en verde es una
-          pérdida que el inversor tiene que reintegrar.
+          pérdida que el inversor tiene que reintegrar. Los gastos de venta los pagó el cliente aparte del precio: se restan hasta que se le pagan al gestor
+          desde Cuentas pendientes.
         </p>
         {p.cajaSalon < 0 && (
           <p role="status" className="mt-2 rounded-lg bg-aviso-fondo px-3 py-2 text-sm text-aviso-texto">

@@ -95,7 +95,7 @@ describe("vista en dólares", () => {
   });
 });
 
-import { cajaDelSalon, capitalDelInversor, compraSaleDeCaja, patrimonioSalon, patrimonioTotal } from "./caja";
+import { cajaDelSalon, capitalDelInversor, compraSaleDeCaja, esGastoDeVentaAPagar, patrimonioSalon, patrimonioTotal } from "./caja";
 
 describe("la plata del inversor no es del salón (K9–K11)", () => {
   it("la compra sale de caja solo si la financia el salón", () => {
@@ -312,5 +312,20 @@ describe("cómo se le paga al inversor lo de una venta (K10, R3)", () => {
 
   it("si se compensan justo no se mueve plata", () => {
     expect(pagoAlInversor(700_000, -700_000)).toEqual([]);
+  });
+});
+
+describe("los gastos de venta a pagar no son del salón (K11)", () => {
+  it("la gestoría que pagó el cliente es plata de paso; el gasto de un auto es deuda propia", () => {
+    expect(esGastoDeVentaAPagar({ tipo: "A_PAGAR", origen: "GASTO", operacionId: 26 })).toBe(true);
+    expect(esGastoDeVentaAPagar({ tipo: "A_PAGAR", origen: "GASTO", operacionId: null })).toBe(false); // taller de un auto
+    expect(esGastoDeVentaAPagar({ tipo: "A_PAGAR", origen: "CONSIGNANTE", operacionId: 26 })).toBe(false); // va aparte
+    expect(esGastoDeVentaAPagar({ tipo: "A_COBRAR", origen: "MANUAL", operacionId: 26 })).toBe(false);
+  });
+
+  it("con 28.950.000 en caja, 22.575.295,63 pagados al inversor y 1.350.000 de gestoría a pagar, el salón tiene su ganancia", () => {
+    // La venta del video: precio 27.600.000 + gestoría 1.350.000; al salón le tocan 5.024.704,37.
+    const caja = 28_950_000 - 22_575_295.63;
+    expect(cajaDelSalon(caja, 1_350_000)).toBe(5_024_704.37);
   });
 });
