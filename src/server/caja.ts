@@ -304,6 +304,7 @@ export async function pendientesPorPagar() {
       d: s.distribuciones,
       participe: { id: s.participes.id, nombre: s.participes.nombre, tipo: s.participes.tipo },
       operacionId: s.liquidaciones.operacionId,
+      diferenciaCambio: s.liquidaciones.diferenciaCambio,
       auto: { marca: s.vehiculos.marca, modelo: s.vehiculos.modelo, anio: s.vehiculos.anio, dominio: s.vehiculos.dominio },
       fechaCierre: s.operaciones.fechaCierre,
     })
@@ -352,7 +353,12 @@ export async function liquidarAlInversor(usuarioId: number, liquidacionId: numbe
     const ganancia = suma("GANANCIA");
     const plan = pagoAlInversor(capital, ganancia);
     const venta = numeroOperacion(op.id);
+    // K10: el saldo que quedó al dolarizar para atrás el capital de una venta ya pagada.
+    const esDiferenciaCambio = ganancia === 0 && capital !== 0 && capital === liq.diferenciaCambio;
     const conceptoDe = (x: (typeof plan)[number]) => {
+      if (esDiferenciaCambio) {
+        return `Diferencia de cambio del capital ${venta} · ${p.nombre}: ${capital > 0 ? "el dólar del cierre fue más alto que el de la compra" : "el dólar del cierre fue más bajo que el de la compra"}`;
+      }
       if (x.categoria === "REINTEGRO_INVERSOR") {
         return ganancia < 0
           ? `Reintegro ${venta} · ${p.nombre}: su parte de la pérdida ($ ${(-ganancia).toLocaleString("es-AR")}) supera lo que se le debía`

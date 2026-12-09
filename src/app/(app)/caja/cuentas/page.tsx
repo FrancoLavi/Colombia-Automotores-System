@@ -44,7 +44,11 @@ export default async function CuentasPage({ searchParams }: { searchParams: Prom
   // K10/R3: lo de cada venta con cada inversor va junto (capital y ganancia, o capital menos su parte de la pérdida).
   const porVenta = [...Map.groupBy(inversores, (g) => `${g.d.liquidacionId}-${g.participe.id}`).values()].map((gs) => {
     const suma = (tipo: string) => gs.filter((g) => g.d.tipo === tipo).reduce((a, g) => a + g.d.importe, 0);
-    return { ...gs[0], capital: suma("CAPITAL"), ganancia: suma("GANANCIA") };
+    const capital = suma("CAPITAL");
+    const ganancia = suma("GANANCIA");
+    // K10: saldo por dolarizar para atrás el capital de una venta que ya se había pagado.
+    const difCambio = ganancia === 0 && capital !== 0 && capital === gs[0].diferenciaCambio;
+    return { ...gs[0], capital, ganancia, difCambio };
   });
   const hoy = hoyIso();
   const total = (xs: typeof aCobrar) => xs.reduce((a, x) => a + x.c.saldo, 0);
@@ -172,7 +176,7 @@ export default async function CuentasPage({ searchParams }: { searchParams: Prom
               <span className="grid grid-cols-[auto_auto] gap-x-4 text-right text-xs text-apagado">
                 {g.capital !== 0 && (
                   <>
-                    <span>{g.capital > 0 ? "Capital que puso" : "Se llevó en usados de más"}</span>
+                    <span>{g.difCambio ? "Diferencia de cambio del capital" : g.capital > 0 ? "Capital que puso" : "Se llevó en usados de más"}</span>
                     <span className="num">{m(g.capital)}</span>
                   </>
                 )}
