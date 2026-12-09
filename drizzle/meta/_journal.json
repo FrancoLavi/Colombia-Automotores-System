@@ -85,6 +85,13 @@
       "when": 1794955659281,
       "tag": "0011_valores_cheques",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1796846990664,
+      "tag": "0012_capital_dolarizado",
+      "breakpoints": true
     }
   ]
 }

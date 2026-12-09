@@ -107,7 +107,7 @@ describe("quién paga cada gasto del auto (R8)", () => {
     const cliente = await con.crearContacto(U, { ...baseContacto, nombre: "Ana", telefono: "2915550101" });
     const op = await ven.crearOperacion(U, { contactoId: cliente, vehiculoId: id, precioVenta: 12_075_000, observaciones: null });
     await ven.agregarPago(U, op, { tipo: "TRANSFERENCIA", importe: 12_075_000, fecha: "2026-10-12", medio: "BANCO", banco: null, vence: null, cobradoAhora: true });
-    await ven.cerrarOperacion(U, op, 1_550);
+    await ven.cerrarOperacion(U, op, 1_500);
     const capital = (await caja.pendientesPorPagar()).find((g) => g.participe.tipo === "INVERSOR" && g.d.tipo === "CAPITAL" && g.d.importe === 10_500_000);
     expect(capital).toBeTruthy();
   });
@@ -126,7 +126,7 @@ describe("quién paga cada gasto del auto (R8)", () => {
     const cliente = await con.crearContacto(U, { ...baseContacto, nombre: "Pedro", telefono: "2915550103" });
     const op = await ven.crearOperacion(U, { contactoId: cliente, vehiculoId: id, precioVenta: 8_000_000, observaciones: null });
     await ven.agregarPago(U, op, { tipo: "TRANSFERENCIA", importe: 8_000_000, fecha: "2026-10-12", medio: "BANCO", banco: null, vence: null, cobradoAhora: true });
-    await ven.cerrarOperacion(U, op, 1_550);
+    await ven.cerrarOperacion(U, op, 1_500);
     const cuenta = (await db.select().from(s.cuentasPendientes).where(eq(s.cuentasPendientes.vehiculoId, id))).find((c) => c.origen === "CONSIGNANTE")!;
     expect(cuenta.importe).toBe(7_300_000);
   });

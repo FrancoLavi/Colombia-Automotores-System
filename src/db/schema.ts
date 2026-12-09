@@ -398,6 +398,8 @@ export const liquidaciones = pgTable("liquidaciones", {
   sobreprecio: pesos("sobreprecio").notNull(),
   parteInversor: pesos("parte_inversor").notNull(),
   parteSalon: pesos("parte_salon").notNull(),
+  // K10: lo que de más (o de menos) se le devolvió al inversor por dolarizar el capital; ya restado de ganancia y parte_salon.
+  diferenciaCambio: pesos("diferencia_cambio").notNull().default(0),
   tcIngreso: tc("tc_ingreso").notNull(),
   tcVenta: tc("tc_venta"),
   costoUsd: numeric("costo_usd", { precision: 12, scale: 2, mode: "number" }).notNull(),

@@ -3,8 +3,9 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, lt, ne, sql } from "drizzl
 import { db, schema as s, type Tx } from "@/db";
 import { auditar } from "@/lib/auditoria";
 import { hoyIso, fechaHora } from "@/lib/formato";
-import { cambiosDeDistribucion, cobertura, compraEnPesos, costoTotal, deudasPorVenta, liquidar, margenUsd, precioSugerido, r2, reliquidarPorCompra, type Liquidacion } from "@/domain/negocio";
+import { cambiosDeDistribucion, cobertura, compraDolarizada, compraEnPesos, conDiferenciaCambio, costoTotal, deudasPorVenta, liquidar, margenUsd, precioSugerido, r2, reliquidarPorCompra, type Liquidacion } from "@/domain/negocio";
 import { capitalDelInversor, deudaConConsignante, gastosDelDueno } from "@/domain/caja";
+import type { TipoParticipe } from "@/domain/negocio";
 import { ABIERTAS, faltantesParaCerrar, numeroOperacion, seCobraAlRegistrar, totalOperacion, validarPagoNuevo, ETIQUETA_PAGO, type EstadoOperacion, type TipoPago } from "@/domain/ventas";
 import { alarmaEntrega, pendientesParaEntregar } from "@/domain/entregas";
 import { registrarValorDeVenta } from "./valores";
@@ -117,6 +118,17 @@ export async function listarOperaciones(filtro: "ABIERTAS" | "CERRADAS" | "ENTRE
   };
 }
 
+/**
+ * K10: el capital de la compra que se le devuelve al inversor, dolarizado al dólar del cierre, y la
+ * diferencia de cambio contra los pesos de la compra (la absorbe el salón). Sin dólar del cierre, o
+ * si el auto no es de un inversor, es el valor de compra en pesos.
+ */
+function capitalDeCompra(v: { tipoIngreso: string; valorCompraArs: number; tcIngreso: number }, financista: TipoParticipe | undefined, tcVenta: number | null) {
+  if (financista !== "INVERSOR" || v.tipoIngreso === "CONSIGNACION" || !tcVenta) return { capital: v.valorCompraArs, diferencia: 0 };
+  const capital = compraDolarizada(v.valorCompraArs, v.tcIngreso, tcVenta);
+  return { capital, diferencia: r2(capital - v.valorCompraArs) };
+}
+
 export async function fichaOperacion(id: number) {
   const op = await db.query.operaciones.findFirst({ where: eq(s.operaciones.id, id) });
   if (!op) return null;
@@ -166,8 +178,16 @@ export async function fichaOperacion(id: number) {
   const actual = await costoYGastosDelDueno(db, v.id, v.valorCompraArs);
   const costo = liq?.costo ?? actual.costo;
   const p = await obtenerParametros();
-  const prevista = liquidar({ costo, precio: op.precioVenta, financista: financista?.tipo ?? "SALON", tipoIngreso: v.tipoIngreso, margen: p.margenBase });
   const tcRef = op.tcVenta ?? tc?.valor ?? null;
+  // K10: cerrada, vale lo que quedó en la liquidación (las ventas cerradas antes de dolarizar el
+  // capital tienen diferencia 0 hasta que se corrijan); abierta, se prevé con el dólar de hoy.
+  const compra = liq
+    ? { capital: r2(v.valorCompraArs + liq.diferenciaCambio), diferencia: liq.diferenciaCambio }
+    : capitalDeCompra(v, financista?.tipo, tcRef);
+  const prevista = conDiferenciaCambio(
+    liquidar({ costo, precio: op.precioVenta, financista: financista?.tipo ?? "SALON", tipoIngreso: v.tipoIngreso, margen: p.margenBase }),
+    compra.diferencia,
+  );
   const usd = tcRef ? margenUsd(op.precioVenta, costo, v.tcIngreso, tcRef, p.umbralMargenUsd) : null;
   const total = totalOperacion(op.precioVenta, gastosVenta);
   // K12: los usados de esta venta que quedaron a nombre del inversor van a cuenta de su capital.
@@ -186,6 +206,8 @@ export async function fichaOperacion(id: number) {
     op,
     /** R8: lo que pagó el dueño en gastos de su bolsillo (se le devuelve al vender). */
     gastosDelDueno: actual.gastosDelDueno,
+    /** K10: el valor de compra que se le devuelve al inversor, dolarizado al dólar del cierre. */
+    capitalCompra: compra.capital,
     numero: numeroOperacion(op.id),
     contacto,
     v,
@@ -419,7 +441,15 @@ export async function cerrarOperacion(usuarioId: number, id: number, tcVenta: nu
 
     const financista = (await t.query.participes.findFirst({ where: eq(s.participes.id, v.participeId) }))!;
     const { costo, gastosDelDueno: gastosDueno } = await costoYGastosDelDueno(t, v.id, v.valorCompraArs);
-    const l = liquidar({ costo, precio: op.precioVenta, financista: financista.tipo, tipoIngreso: v.tipoIngreso, margen: margenBase });
+    // K10: el capital del inversor se devuelve dolarizado, así que sin el dólar del día no se puede cerrar.
+    if (financista.tipo === "INVERSOR" && v.tipoIngreso !== "CONSIGNACION" && !(tcVenta && tcVenta > 0)) {
+      throw new ErrorNegocio(`Cargá el dólar blue del día para cerrar: el capital de ${financista.nombre} se le devuelve en dólares al dólar del cierre.`);
+    }
+    const compra = capitalDeCompra(v, financista.tipo, tcVenta);
+    const l = conDiferenciaCambio(
+      liquidar({ costo, precio: op.precioVenta, financista: financista.tipo, tipoIngreso: v.tipoIngreso, margen: margenBase }),
+      compra.diferencia,
+    );
     const [liq] = await t
       .insert(s.liquidaciones)
       .values({
@@ -433,6 +463,7 @@ export async function cerrarOperacion(usuarioId: number, id: number, tcVenta: nu
         sobreprecio: l.sobreprecio,
         parteInversor: l.parteInversor,
         parteSalon: l.parteSalon,
+        diferenciaCambio: l.diferenciaCambio ?? 0,
         tcIngreso: v.tcIngreso,
         tcVenta,
         costoUsd: r2(costo / v.tcIngreso),
@@ -454,7 +485,7 @@ export async function cerrarOperacion(usuarioId: number, id: number, tcVenta: nu
     const deudas = deudasPorVenta(l, {
       financista: financista.tipo,
       // R8: con lo que puso en gastos de su bolsillo.
-      capitalInversor: capitalDelInversor({ tipoIngreso: v.tipoIngreso, financista: financista.tipo, valorCompraArs: v.valorCompraArs, gastosDelDueno: gastosDueno }),
+      capitalInversor: capitalDelInversor({ tipoIngreso: v.tipoIngreso, financista: financista.tipo, valorCompraArs: compra.capital, gastosDelDueno: gastosDueno }),
       capitalReinvertido: usadosDelInversor.reduce(
         (a, x) => a + capitalDelInversor({ tipoIngreso: x.tipoIngreso, financista: financista.tipo, valorCompraArs: x.valorCompraArs }),
         0,
@@ -547,7 +578,9 @@ export async function cerrarOperacion(usuarioId: number, id: number, tcVenta: nu
     await auditar(t, {
       usuarioId, entidad: ENTIDAD, entidadId: id, accion: "CAMBIO_ESTADO",
       antes: { estado: op.estado }, despues: { estado: "CERRADA" },
-      descripcion: `Venta cerrada · ganancia $ ${l.ganancia.toLocaleString("es-AR")} (${l.regla === "INVERSOR_BASE" ? "7,5 % inversor" : l.regla === "INVERSOR_MITADES" ? "mitad y mitad" : "100 % salón"})`,
+      descripcion:
+        `Venta cerrada · ganancia $ ${l.ganancia.toLocaleString("es-AR")} (${l.regla === "INVERSOR_BASE" ? "7,5 % inversor" : l.regla === "INVERSOR_MITADES" ? "mitad y mitad" : "100 % salón"})` +
+        (compra.diferencia ? ` · capital dolarizado $ ${compra.capital.toLocaleString("es-AR")} (diferencia de cambio $ ${compra.diferencia.toLocaleString("es-AR")})` : ""),
     });
   });
 }
@@ -589,7 +622,12 @@ export async function corregirCompraVendido(usuarioId: number, vehiculoId: numbe
     const valorAnterior = v.valorCompraArs;
     const etiqueta = `${v.marca} ${v.modelo}${v.dominio ? ` ${v.dominio}` : ""}`;
     const { gastosDelDueno: gastosDueno } = await costoYGastosDelDueno(t, v.id, compra.ars);
-    const l = reliquidarPorCompra({ ...liq, regla: liq.regla as Liquidacion["regla"] }, { valorAnterior, valorNuevo: compra.ars, financista: financista.tipo, tipoIngreso: v.tipoIngreso });
+    // K10: el capital se vuelve a dolarizar con la compra corregida y el dólar con que se cerró la venta.
+    const capitalCompra = capitalDeCompra({ tipoIngreso: v.tipoIngreso, valorCompraArs: compra.ars, tcIngreso: d.tcIngreso }, financista.tipo, liq.tcVenta);
+    const l = conDiferenciaCambio(
+      reliquidarPorCompra({ ...liq, regla: liq.regla as Liquidacion["regla"] }, { valorAnterior, valorNuevo: compra.ars, financista: financista.tipo, tipoIngreso: v.tipoIngreso }),
+      capitalCompra.diferencia,
+    );
 
     // K10/K12: lo que se le debe al inversor con el valor corregido.
     if (financista.tipo === "INVERSOR" && v.tipoIngreso !== "CONSIGNACION") {
@@ -599,7 +637,7 @@ export async function corregirCompraVendido(usuarioId: number, vehiculoId: numbe
         .where(and(eq(s.vehiculos.operacionOrigenId, op.id), eq(s.vehiculos.participeId, financista.id)));
       const nuevas = deudasPorVenta(l, {
         financista: financista.tipo,
-        capitalInversor: capitalDelInversor({ tipoIngreso: v.tipoIngreso, financista: financista.tipo, valorCompraArs: compra.ars, gastosDelDueno: gastosDueno }),
+        capitalInversor: capitalDelInversor({ tipoIngreso: v.tipoIngreso, financista: financista.tipo, valorCompraArs: capitalCompra.capital, gastosDelDueno: gastosDueno }),
         capitalReinvertido: usados.reduce((a, x) => a + capitalDelInversor({ tipoIngreso: x.tipoIngreso, financista: financista.tipo, valorCompraArs: x.valorCompraArs }), 0),
       });
       const salon = (await t.query.participes.findFirst({ where: eq(s.participes.tipo, "SALON") }))!;
@@ -649,7 +687,7 @@ export async function corregirCompraVendido(usuarioId: number, vehiculoId: numbe
       .update(s.liquidaciones)
       .set({
         regla: l.regla, costo: l.costo, ganancia: l.ganancia, gananciaBase: l.gananciaBase, sobreprecio: l.sobreprecio,
-        parteInversor: l.parteInversor, parteSalon: l.parteSalon, tcIngreso: d.tcIngreso, costoUsd: r2(l.costo / d.tcIngreso),
+        parteInversor: l.parteInversor, parteSalon: l.parteSalon, diferenciaCambio: l.diferenciaCambio ?? 0, tcIngreso: d.tcIngreso, costoUsd: r2(l.costo / d.tcIngreso),
       })
       .where(eq(s.liquidaciones.id, liq.id));
     const [despues] = await t

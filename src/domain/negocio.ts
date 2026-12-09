@@ -39,6 +39,12 @@ export interface Liquidacion {
   sobreprecio: number;
   parteInversor: number;
   parteSalon: number;
+  /**
+   * K10: lo que de más (o de menos, si es negativo) se le devuelve al inversor por devolverle el
+   * capital dolarizado al dólar del cierre. Lo absorbe el salón: ya está restado de `ganancia` y de
+   * `parteSalon`. El reparto (R3) se hace antes, en pesos al dólar de la compra.
+   */
+  diferenciaCambio?: number;
 }
 
 /**
@@ -70,6 +76,24 @@ export function liquidar(input: {
   }
   const parteInversor = r2(ganancia / 2);
   return { regla: "INVERSOR_MITADES", costo, precio, ganancia, gananciaBase, sobreprecio, parteInversor, parteSalon: r2(ganancia - parteInversor) };
+}
+
+/**
+ * K10: el capital de la compra se le devuelve al inversor dolarizado: los pesos de la compra se
+ * pasan a dólares al dólar de la compra y se devuelven al dólar del cierre de la venta. Vale igual si
+ * el auto se compró en pesos o en dólares, y si el dólar bajó el inversor recibe menos pesos.
+ */
+export function compraDolarizada(valorCompraArs: number, tcIngreso: number, tcVenta: number): number {
+  return r2((valorCompraArs / tcIngreso) * tcVenta);
+}
+
+/**
+ * K10 + R3: aplica a la liquidación la diferencia de cambio del capital. El reparto ya se hizo en
+ * pesos (la parte del inversor no cambia); la diferencia sale de la parte del salón y de la ganancia.
+ */
+export function conDiferenciaCambio(l: Liquidacion, diferencia: number): Liquidacion {
+  const d = r2(diferencia);
+  return { ...l, diferenciaCambio: d, ganancia: r2(l.ganancia - d), parteSalon: r2(l.parteSalon - d) };
 }
 
 export interface DeudaVenta {

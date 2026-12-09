@@ -59,7 +59,9 @@ export default async function OperacionPage({ params }: { params: Promise<{ id: 
   const l = f.liquidacion ?? f.prevista;
   // K10: al cerrar, al inversor se le devuelve el capital que puso además de su parte (R3).
   // R8: con los gastos que pagó él de su bolsillo.
-  const capital = capitalDelInversor({ tipoIngreso: v.tipoIngreso, financista: f.financista?.tipo ?? "SALON", valorCompraArs: v.valorCompraArs, gastosDelDueno: f.gastosDelDueno });
+  // K10: el valor de compra va dolarizado al dólar del cierre (abierta: al de hoy).
+  const capital = capitalDelInversor({ tipoIngreso: v.tipoIngreso, financista: f.financista?.tipo ?? "SALON", valorCompraArs: f.capitalCompra, gastosDelDueno: f.gastosDelDueno });
+  const difCambio = l.diferenciaCambio ?? 0;
   // K12: si se lleva un usado de esta venta, va a cuenta del capital y se le devuelve menos plata.
   const capitalEnPlata = r2(capital - f.capitalReinvertido);
   const usadosACuenta = f.pagos.filter((x) => x.permuta && f.financista?.tipo === "INVERSOR" && x.permuta.participeId === f.financista.id);
@@ -284,6 +286,21 @@ export default async function OperacionPage({ params }: { params: Promise<{ id: 
             <h2 className="pb-2 text-lg font-semibold">{f.liquidacion ? "Liquidación" : "Liquidación prevista al cerrar"}</h2>
             <Fila etiqueta="Precio de venta" valor={m(l.precio)} />
             <Fila etiqueta="Costo real del auto" valor={`− ${m(l.costo)}`} />
+            {/* K10: la diferencia de devolver el capital dolarizado la absorbe el salón. */}
+            {difCambio !== 0 && (
+              <Fila
+                etiqueta={
+                  <>
+                    Diferencia de cambio del capital
+                    <Ayuda>
+                      Al inversor se le devuelve la compra en dólares al dólar {f.liquidacion ? "del cierre" : "de hoy"} ($ {(f.liquidacion?.tcVenta ?? f.tcRef)?.toLocaleString("es-AR")}), no al de la compra ($ {v.tcIngreso.toLocaleString("es-AR")}).
+                      El reparto se hace igual en pesos y esa diferencia {difCambio > 0 ? "sale de" : "queda para"} la parte del salón.
+                    </Ayuda>
+                  </>
+                }
+                valor={`${difCambio > 0 ? "−" : "+"} ${m(Math.abs(difCambio))}`}
+              />
+            )}
             <Fila etiqueta="Ganancia" valor={m(l.ganancia)} fuerte />
             <Fila
               etiqueta={
@@ -375,6 +392,7 @@ export default async function OperacionPage({ params }: { params: Promise<{ id: 
             <div className="flex justify-between gap-3 rounded-lg bg-ok-fondo p-3.5">
               <span>
                 <b>Salón</b> · {l.regla === "SALON_TOTAL" ? (v.tipoIngreso === "CONSIGNACION" ? "100 % (consignación)" : "100 % (fondos propios)") : l.regla === "INVERSOR_BASE" ? `${porcentaje(l.costo ? l.gananciaBase / l.costo / 2 : 0)} + sobreprecio` : "mitad"}
+                {difCambio !== 0 && ` ${difCambio > 0 ? "−" : "+"} diferencia de cambio`}
               </span>
               <span className="num">{m(l.parteSalon)}</span>
             </div>

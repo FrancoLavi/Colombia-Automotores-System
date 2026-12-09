@@ -40,7 +40,7 @@ describe("patrimonio a lo largo de una venta", () => {
   it("al cerrar: entra la ganancia y se descuenta lo que se le debe al inversor", async () => {
     await ven.agregarPago(U, op, { tipo: "CREDITO", importe: 3_000_000, fecha: "2026-10-12", medio: "BANCO", banco: "Provincia", vence: null, cobradoAhora: false });
     await ven.agregarPago(U, op, { tipo: "TRANSFERENCIA", importe: 5_900_000, fecha: "2026-10-12", medio: "BANCO", banco: null, vence: null, cobradoAhora: true });
-    await ven.cerrarOperacion(U, op, 1_550);
+    await ven.cerrarOperacion(U, op, 1_500);
     const p = await caja.patrimonio();
     expect(p.stock).toBe(4_000_000); // ahora cuenta el Fiesta
     expect(p.aCobrar).toBe(3_000_000);

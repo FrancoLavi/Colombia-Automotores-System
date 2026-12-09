@@ -1,0 +1,1 @@
+ALTER TABLE "liquidaciones" ADD COLUMN "diferencia_cambio" numeric(14, 2) DEFAULT 0 NOT NULL;

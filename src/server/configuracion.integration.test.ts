@@ -19,7 +19,7 @@ describe("tablero de inicio", () => {
     const cliente = await con.crearContacto(U, { ...baseContacto, nombre: "Marcos", telefono: "2915550142" });
     const op = await ven.crearOperacion(U, { contactoId: cliente, vehiculoId: auto, precioVenta: 11_500_000, observaciones: null });
     await ven.agregarPago(U, op, { tipo: "TRANSFERENCIA", importe: 11_500_000, fecha: hoyIso(), medio: "BANCO", banco: null, vence: null, cobradoAhora: true });
-    await ven.cerrarOperacion(U, op, null);
+    await ven.cerrarOperacion(U, op, 1_500);
 
     let t = await tablero();
     expect(t.vendidos).toBe(1);
@@ -45,7 +45,7 @@ describe("parámetros", () => {
     const cliente = await con.crearContacto(U, { ...baseContacto, nombre: "Ana", telefono: "2914440000" });
     const op = await ven.crearOperacion(U, { contactoId: cliente, vehiculoId: auto, precioVenta: 12_000_000, observaciones: null });
     await ven.agregarPago(U, op, { tipo: "EFECTIVO", importe: 12_000_000, fecha: hoyIso(), medio: "EFECTIVO", banco: null, vence: null, cobradoAhora: true });
-    await ven.cerrarOperacion(U, op, null);
+    await ven.cerrarOperacion(U, op, 1_500);
     const l = (await ven.fichaOperacion(op))!.liquidacion!;
     expect(l).toMatchObject({ gananciaBase: 2_000_000, parteInversor: 1_000_000, parteSalon: 1_000_000 });
     await par.guardarParametros(U, { ...p, margenBase: 0.15 });

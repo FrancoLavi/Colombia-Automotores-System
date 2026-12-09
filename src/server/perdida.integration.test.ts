@@ -19,7 +19,7 @@ async function vender(vehiculoId: number, precio: number) {
   const cliente = await con.crearContacto(U, { ...baseContacto, nombre: "Cliente", telefono: String(telefono++) });
   const op = await ven.crearOperacion(U, { contactoId: cliente, vehiculoId, precioVenta: precio, observaciones: null });
   await ven.agregarPago(U, op, { tipo: "TRANSFERENCIA", importe: precio, fecha: "2026-11-05", medio: "BANCO", banco: null, vence: null, cobradoAhora: true });
-  await ven.cerrarOperacion(U, op, 1_550);
+  await ven.cerrarOperacion(U, op, 1_500);
   const liq = (await db.query.liquidaciones.findFirst({ where: eq(s.liquidaciones.operacionId, op) }))!;
   return { op, liq };
 }

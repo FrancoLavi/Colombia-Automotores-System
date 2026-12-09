@@ -40,7 +40,7 @@ describe("personas, ganancias por dueño e históricos", () => {
     const cliente = await con.crearContacto(U, { ...baseContacto, nombre: "Marcos", telefono: "2915550142" });
     const op = await ven.crearOperacion(U, { contactoId: cliente, vehiculoId: auto, precioVenta: 12_000_000, observaciones: null });
     await ven.agregarPago(U, op, { tipo: "TRANSFERENCIA", importe: 12_000_000, fecha: hoyIso(), medio: "BANCO", banco: null, vence: null, cobradoAhora: true });
-    await ven.cerrarOperacion(U, op, null);
+    await ven.cerrarOperacion(U, op, 1_500);
     // K5: solo queda pendiente lo del inversor; la parte del salón no se "paga".
     const pendientes = await caja.pendientesPorPagar();
     expect(pendientes.every((g) => g.participe.tipo === "INVERSOR")).toBe(true);

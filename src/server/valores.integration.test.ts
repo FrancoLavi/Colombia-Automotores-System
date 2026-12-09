@@ -56,7 +56,7 @@ describe("T7 · un cheque recibido en una venta", () => {
     expect(valor.deQuien).toBe("Transportes del Sur SRL");
 
     // La venta se puede cerrar: el cheque cuenta como cobertura (si no, nunca cerraría).
-    await ven.cerrarOperacion(U, op, null);
+    await ven.cerrarOperacion(U, op, 1_500);
     const despues = (await val.listarValores()).find((v) => v.id === valor.id)!;
     expect(despues.sinCuenta).toBe(false);
     expect(despues.cuenta).toMatchObject({ tipo: "A_COBRAR", origen: "VALOR", saldo: 4_000_000, estado: "ABIERTA" });
@@ -86,7 +86,7 @@ describe("T7 · un cheque recibido en una venta", () => {
 describe("T7 · endoso", () => {
   it("cancela la deuda y el cheque sin tocar la caja, y el patrimonio queda igual", async () => {
     const { op } = await ventaConCheque("CH200BB", 9_000_000, 3_000_000);
-    await ven.cerrarOperacion(U, op, null);
+    await ven.cerrarOperacion(U, op, 1_500);
     const valor = (await val.listarValores()).find((v) => v.estado === "EN_CARTERA" && v.importe === 3_000_000)!;
 
     await caja.crearCuenta(U, { tipo: "A_PAGAR", contraparte: "Chapista Gómez", importe: 3_000_000, vencimiento: null, notas: "Chapa y pintura" });
@@ -110,7 +110,7 @@ describe("T7 · endoso", () => {
 
   it("no se endosa por menos de lo que vale: un cheque se entrega entero", async () => {
     const { op } = await ventaConCheque("CH300CC", 9_000_000, 3_500_000);
-    await ven.cerrarOperacion(U, op, null);
+    await ven.cerrarOperacion(U, op, 1_500);
     const valor = (await val.listarValores()).find((v) => v.estado === "EN_CARTERA")!;
     await caja.crearCuenta(U, { tipo: "A_PAGAR", contraparte: "Gestoría Luna", importe: 1_000_000, vencimiento: null, notas: null });
     const chica = (await caja.listarCuentas({ tipo: "A_PAGAR" })).find((x) => x.c.contraparte === "Gestoría Luna")!.c;

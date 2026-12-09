@@ -265,7 +265,7 @@ export function FormCerrar({ id, tcSugerido, faltantes }: { id: number; tcSugeri
     <form action={enviar} className="flex flex-col gap-3">
       <div className="flex flex-wrap items-end gap-3">
         <label className="campo">
-          Dólar blue de hoy (referencia)
+          Dólar blue de hoy
           <InputMoneda name="tcVenta" defaultValue={tcSugerido} />
         </label>
         {faltantes.length > 0 ? (
