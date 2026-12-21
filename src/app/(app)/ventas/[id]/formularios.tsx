@@ -327,9 +327,21 @@ export function FormEntregar({ id, aCobrar }: { id: number; aCobrar: number }) {
   );
 }
 
-export function FormCaer({ id, haySena }: { id: number; haySena: boolean }) {
+/**
+ * S3: dar de baja la venta. Dice antes de confirmar si la caja se mueve: solo sale plata si había
+ * cobros (la seña, si se devuelve, y lo demás que ya entró).
+ */
+export function FormCaer({ id, sena: importeSena, otrosCobros, hayUsado }: { id: number; sena: number; otrosCobros: number; hayUsado: boolean }) {
   const [r, enviar] = useActionState(a.caerAccion.bind(null, id), INICIAL);
   const [sena, setSena] = useState("DEVOLVER");
+  const haySena = importeSena > 0;
+  const devolver = otrosCobros + (sena === "DEVOLVER" ? importeSena : 0);
+  const efecto =
+    devolver > 0
+      ? `Se le devuelven ${pesos(devolver)} al cliente: sale de la caja.${haySena && sena === "RETENER" ? ` La seña (${pesos(importeSena)}) queda para el salón.` : ""}`
+      : haySena
+        ? `La seña (${pesos(importeSena)}) queda para el salón: la caja no se toca.`
+        : "No hay nada cobrado: la caja no se toca.";
   return (
     <form action={enviar} className="flex flex-col gap-3">
       <div className="grid gap-3 sm:grid-cols-3">
@@ -346,22 +358,27 @@ export function FormCaer({ id, haySena }: { id: number; haySena: boolean }) {
             </select>
           </label>
         )}
-        <label className="campo">
-          Devolver por
-          <select name="medio" defaultValue="EFECTIVO">
-            <option value="EFECTIVO">Efectivo</option>
-            <option value="BANCO">Banco</option>
-          </select>
-        </label>
+        {devolver > 0 && (
+          <label className="campo">
+            Devolver por
+            <select name="medio" defaultValue="EFECTIVO">
+              <option value="EFECTIVO">Efectivo</option>
+              <option value="BANCO">Banco</option>
+            </select>
+          </label>
+        )}
       </div>
-      <p className="text-xs text-apagado">El auto vuelve a estar disponible y el usado tomado (si había) se da de baja.</p>
+      <p className="text-sm font-semibold">{efecto}</p>
+      <p className="text-xs text-apagado">
+        El auto vuelve a estar disponible{hayUsado ? " y el usado tomado se da de baja" : ""}. Si otra venta ya lo vendió, el auto no se toca.
+      </p>
       <Mensaje r={r} />
       <div>
         <BotonConfirmar
           peligro
           className="btn border border-aviso-texto text-aviso-texto hover:bg-aviso-fondo"
           titulo="¿Dar de baja la operación?"
-          detalle="Se devuelven los cobros (o se retiene la seña, según elegiste), el auto vuelve a disponible y el usado tomado se da de baja. No se puede deshacer."
+          detalle={`${efecto} El auto vuelve a disponible${hayUsado ? " y el usado tomado se da de baja" : ""}. No se puede deshacer.`}
           confirmar="Dar de baja"
         >
           Dar de baja la operación

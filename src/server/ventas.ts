@@ -240,9 +240,13 @@ export async function datosNuevaVenta() {
       .orderBy(asc(s.contactos.nombre)),
     db.select().from(s.vehiculos).where(eq(s.vehiculos.estado, "DISPONIBLE")).orderBy(asc(s.vehiculos.marca), asc(s.vehiculos.modelo)),
   ]);
+  // S9: un auto con una venta abierta no se ofrece para otra.
+  const tomados = new Set(
+    (await db.select({ v: s.operaciones.vehiculoId }).from(s.operaciones).where(inArray(s.operaciones.estado, ABIERTAS))).map((x) => x.v),
+  );
   const p = await obtenerParametros();
   const conPrecio = await Promise.all(
-    vehiculos.map(async (v) => ({
+    vehiculos.filter((v) => !tomados.has(v.id)).map(async (v) => ({
       id: v.id,
       etiqueta: `${v.marca} ${v.modelo} ${v.version ?? ""} ${v.anio}${v.dominio ? ` · ${v.dominio}` : ""}`.replace(/\s+/g, " "),
       precio: v.precioPublicado ?? precioSugerido(await costoVehiculo(db, v.id, v.valorCompraArs), v.ajustePrecio, p.margenBase),
@@ -272,6 +276,16 @@ export async function operacionAbiertaDeVehiculo(vehiculoId: number) {
 
 // ---------- Ciclo de la operación ----------
 
+/** S9: la otra venta abierta (preventa o señada) del auto, si la hay. */
+async function ventaAbiertaDelAuto(t: Tx | typeof db, vehiculoId: number, salvo?: number) {
+  const [o] = await t
+    .select({ id: s.operaciones.id, contactoId: s.operaciones.contactoId })
+    .from(s.operaciones)
+    .where(and(eq(s.operaciones.vehiculoId, vehiculoId), inArray(s.operaciones.estado, ABIERTAS), salvo ? ne(s.operaciones.id, salvo) : undefined))
+    .limit(1);
+  return o ?? null;
+}
+
 export async function crearOperacion(usuarioId: number, d: { contactoId: number; vehiculoId: number; precioVenta: number; observaciones: string | null }) {
   if (!(d.precioVenta > 0)) throw new ErrorNegocio("Indicá el precio de venta");
   return db.transaction(async (t) => {
@@ -280,6 +294,14 @@ export async function crearOperacion(usuarioId: number, d: { contactoId: number;
     if (v.estado !== "DISPONIBLE") throw new ErrorNegocio(`El auto no está disponible (está ${v.estado.toLowerCase().replace("_", " ")})`);
     const c = await t.query.contactos.findFirst({ where: eq(s.contactos.id, d.contactoId) });
     if (!c) throw new ErrorNegocio("El contacto no existe");
+    // S9: una sola venta abierta por auto. La anterior se sigue o se da de baja primero.
+    const otra = await ventaAbiertaDelAuto(t, v.id);
+    if (otra) {
+      const de = await t.query.contactos.findFirst({ where: eq(s.contactos.id, otra.contactoId) });
+      throw new ErrorNegocio(
+        `El auto ya tiene la venta ${numeroOperacion(otra.id)} abierta${de ? ` a ${nombre(de)}` : ""}. Seguí desde esa o dala de baja antes de abrir otra.`,
+      );
+    }
     const [op] = await t
       .insert(s.operaciones)
       .values({ ...d, vendedorId: usuarioId, estado: "PREVENTA", fechaPreventa: hoyIso() })
@@ -845,7 +867,16 @@ export async function caerOperacion(usuarioId: number, id: number, motivo: strin
     }
     if (devuelto) await exigirFondos(t, antesFondos);
     await t.update(s.operaciones).set({ estado: "CAIDA", motivoCaida: motivo }).where(eq(s.operaciones.id, id));
-    await cambiarEstadoVehiculo(t, op.vehiculoId, "DISPONIBLE", usuarioId, `Liberado: operación caída (${numeroOperacion(id)})`);
+    // El auto se libera solo si esta venta lo tenía tomado: si otra venta ya lo vendió (o lo tiene abierto), no se toca.
+    const auto = await t.query.vehiculos.findFirst({ where: eq(s.vehiculos.id, op.vehiculoId) });
+    const otraActiva = await t
+      .select({ id: s.operaciones.id })
+      .from(s.operaciones)
+      .where(and(eq(s.operaciones.vehiculoId, op.vehiculoId), ne(s.operaciones.id, id), ne(s.operaciones.estado, "CAIDA")))
+      .limit(1);
+    if (auto?.estado === "RESERVADO" && !otraActiva.length) {
+      await cambiarEstadoVehiculo(t, op.vehiculoId, "DISPONIBLE", usuarioId, `Liberado: operación caída (${numeroOperacion(id)})`);
+    }
     await sincronizarEtapa(t, c.id, usuarioId);
     await auditar(t, {
       usuarioId, entidad: ENTIDAD, entidadId: id, accion: "CAMBIO_ESTADO", antes: { estado: op.estado }, despues: { estado: "CAIDA" },

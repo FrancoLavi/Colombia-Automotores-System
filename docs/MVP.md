@@ -46,6 +46,7 @@ Sea **C** el costo total en $, **P** el precio de venta y **G = P − C** la gan
 | S6 | La **fecha y hora de entrega** define desde cuándo multas y patentes son del comprador. |
 | S7 | **Consignación:** un cliente deja su auto y **pide un monto** (el pactado); todo lo que se venda arriba de eso, menos los gastos, es ganancia del salón (100 %). No es inversor: no pone plata ni cobra ganancia, y el auto no suma al patrimonio (K3). **Al venderse** se genera una **cuenta a pagar al dueño** por el monto pactado, más los gastos que haya pagado él (R8); hasta que se le paga, esa plata está en la caja pero no es del salón (K11). Se ven todos en Patrimonio → Consignaciones (HU-5.9). |
 | S8 | **Entrega programada:** se puede comprometer fecha, hora y lugar de entrega. Salta una alerta **3 días antes** con lo que falte terminar (venta sin cerrar, saldo sin cubrir, plata a cobrar, papeles faltantes o auto sin ingresar). Mientras la operación esté abierta se puede **quitar una forma de pago** ya cargada; una vez cerrada no, por R6. |
+| S9 | **Una sola venta abierta por auto:** mientras un auto tiene una venta en PREVENTA o SEÑADA no se puede abrir otra; hay que seguir esa o darla de baja. Al dar de baja una venta, el auto vuelve a DISPONIBLE solo si esa venta lo tenía tomado (si otra venta ya lo vendió, no se toca), y la caja solo se mueve si había cobros que se devuelven (S3). |
 
 ### 1.4 Caja y patrimonio
 | ID | Regla |
