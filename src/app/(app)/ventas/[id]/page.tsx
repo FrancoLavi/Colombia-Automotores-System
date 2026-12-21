@@ -454,7 +454,12 @@ export default async function OperacionPage({ params }: { params: Promise<{ id: 
           </section>
           <section className="tarjeta flex flex-col gap-3">
             <h2 className="text-lg font-semibold">Si la operación se cae</h2>
-            <FormCaer id={id} haySena={haySena} />
+            <FormCaer
+              id={id}
+              sena={f.pagos.filter((x) => x.p.tipo === "SENIA" && x.p.estado === "COBRADO").reduce((a, x) => a + x.p.importe, 0)}
+              otrosCobros={f.pagos.filter((x) => x.p.tipo !== "SENIA" && x.p.tipo !== "PERMUTA" && x.p.estado === "COBRADO").reduce((a, x) => a + x.p.importe, 0)}
+              hayUsado={f.pagos.some((x) => x.p.tipo === "PERMUTA")}
+            />
           </section>
         </div>
       )}
