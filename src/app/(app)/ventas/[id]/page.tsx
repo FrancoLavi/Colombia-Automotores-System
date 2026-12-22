@@ -302,7 +302,7 @@ export default async function OperacionPage({ params }: { params: Promise<{ id: 
             <h2 className="pb-2 text-lg font-semibold">{f.liquidacion ? "Liquidación" : "Liquidación prevista al cerrar"}</h2>
             <Fila etiqueta="Precio de venta" valor={m(l.precio)} />
             <Fila etiqueta="Costo real del auto" valor={`− ${m(l.costo)}`} />
-            {/* K10: la diferencia de devolver el capital dolarizado la absorbe el salón. */}
+            {/* K10 + R3: la diferencia de devolver el capital dolarizado se descuenta antes de repartir. */}
             {difCambio !== 0 && (
               <Fila
                 etiqueta={
@@ -310,7 +310,7 @@ export default async function OperacionPage({ params }: { params: Promise<{ id: 
                     Diferencia de cambio del capital
                     <Ayuda>
                       Al inversor se le devuelve la compra en dólares al dólar {f.liquidacion ? "del cierre" : "de hoy"} ($ {(f.liquidacion?.tcVenta ?? f.tcRef)?.toLocaleString("es-AR")}), no al de la compra ($ {v.tcIngreso.toLocaleString("es-AR")}).
-                      El reparto se hace igual en pesos y esa diferencia {difCambio > 0 ? "sale de" : "queda para"} la parte del salón.
+                      Esa diferencia se descuenta de la ganancia antes de repartir: si lo que queda llega a la ganancia base, {difCambio > 0 ? "sale de" : "queda para"} la parte del salón; si no llega, se reparte mitad y mitad.
                     </Ayuda>
                   </>
                 }
@@ -408,7 +408,7 @@ export default async function OperacionPage({ params }: { params: Promise<{ id: 
             <div className="flex justify-between gap-3 rounded-lg bg-ok-fondo p-3.5">
               <span>
                 <b>Salón</b> · {l.regla === "SALON_TOTAL" ? (v.tipoIngreso === "CONSIGNACION" ? "100 % (consignación)" : "100 % (fondos propios)") : l.regla === "INVERSOR_BASE" ? `${porcentaje(l.costo ? l.gananciaBase / l.costo / 2 : 0)} + sobreprecio` : "mitad"}
-                {difCambio !== 0 && ` ${difCambio > 0 ? "−" : "+"} diferencia de cambio`}
+                {difCambio !== 0 && l.regla === "INVERSOR_BASE" && ` ${difCambio > 0 ? "−" : "+"} diferencia de cambio`}
               </span>
               <span className="num">{m(l.parteSalon)}</span>
             </div>
