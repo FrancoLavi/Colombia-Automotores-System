@@ -41,8 +41,8 @@ export interface Liquidacion {
   parteSalon: number;
   /**
    * K10: lo que de más (o de menos, si es negativo) se le devuelve al inversor por devolverle el
-   * capital dolarizado al dólar del cierre. Lo absorbe el salón: ya está restado de `ganancia` y de
-   * `parteSalon`. El reparto (R3) se hace antes, en pesos al dólar de la compra.
+   * capital dolarizado al dólar del cierre. Ya está restado de `ganancia`, y el reparto (R3) se hace
+   * sobre esa ganancia que queda: si no llega al 15 % del costo, la diferencia se reparte mitad y mitad.
    */
   diferenciaCambio?: number;
 }
@@ -88,12 +88,18 @@ export function compraDolarizada(valorCompraArs: number, tcIngreso: number, tcVe
 }
 
 /**
- * K10 + R3: aplica a la liquidación la diferencia de cambio del capital. El reparto ya se hizo en
- * pesos (la parte del inversor no cambia); la diferencia sale de la parte del salón y de la ganancia.
+ * K10 + R3: aplica a la liquidación la diferencia de cambio del capital y rehace el reparto sobre la
+ * ganancia que queda. Si sigue llegando al 15 % del costo, el inversor cobra su 7,5 % y la diferencia
+ * sale de la parte del salón (de su sobreprecio). Si no llega, se reparte mitad y mitad, igual que
+ * cualquier venta que no llega a la base: el salón no absorbe solo la diferencia.
  */
 export function conDiferenciaCambio(l: Liquidacion, diferencia: number): Liquidacion {
   const d = r2(diferencia);
-  return { ...l, diferenciaCambio: d, ganancia: r2(l.ganancia - d), parteSalon: r2(l.parteSalon - d) };
+  const ganancia = r2(l.ganancia - d);
+  if (l.regla === "SALON_TOTAL") return { ...l, diferenciaCambio: d, ganancia, parteSalon: ganancia };
+  const llega = ganancia >= l.gananciaBase;
+  const parteInversor = llega ? r2(l.gananciaBase / 2) : r2(ganancia / 2);
+  return { ...l, regla: llega ? "INVERSOR_BASE" : "INVERSOR_MITADES", diferenciaCambio: d, ganancia, parteInversor, parteSalon: r2(ganancia - parteInversor) };
 }
 
 export interface DeudaVenta {

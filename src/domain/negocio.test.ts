@@ -264,7 +264,7 @@ describe("el capital del inversor se devuelve dolarizado (K10)", () => {
     expect(compraDolarizada(10_000_000, 1_000, 900)).toBe(9_000_000);
   });
 
-  it("el reparto sigue en pesos y la diferencia de cambio la absorbe el salón", () => {
+  it("si la venta sigue llegando al 15 %, la diferencia de cambio sale de la parte del salón", () => {
     const l = liquidar({ costo: compra, precio: 27_600_000, financista: "INVERSOR", tipoIngreso: "COMPRA", margen: 0.15 });
     const d = conDiferenciaCambio(l, compraDolarizada(compra, 1_555, 1_660) - compra);
     expect(d.parteInversor).toBe(1_575_020.63); // 7,5 % del costo al dólar de la compra
@@ -288,5 +288,29 @@ describe("el capital del inversor se devuelve dolarizado (K10)", () => {
     expect(d.diferenciaCambio).toBe(-1_000_000);
     expect(d.parteInversor).toBe(750_000);
     expect(d.parteSalon).toBe(2_250_000);
+  });
+  it("si con la diferencia de cambio la ganancia no llega al 15 %, se reparte mitad y mitad", () => {
+    // USD 16.399 comprados a 1.555 y vendido por $ 30.000.000 con el dólar a 1.705.
+    const compra = 25_500_445;
+    const l = liquidar({ costo: compra, precio: 30_000_000, financista: "INVERSOR", tipoIngreso: "COMPRA", margen: 0.15 });
+    expect(l.regla).toBe("INVERSOR_BASE"); // en pesos de la compra sí llegaba
+    const d = conDiferenciaCambio(l, compraDolarizada(compra, 1_555, 1_705) - compra);
+    expect(d.diferenciaCambio).toBe(2_459_850);
+    expect(d.ganancia).toBe(2_039_705);
+    expect(d.regla).toBe("INVERSOR_MITADES");
+    expect(d.parteInversor).toBe(1_019_852.5);
+    expect(d.parteSalon).toBe(1_019_852.5);
+    // Todo cierra con el precio.
+    expect(Math.round((compra + d.diferenciaCambio! + d.parteInversor + d.parteSalon) * 100) / 100).toBe(30_000_000);
+  });
+
+  it("si con el dólar más bajo la ganancia pasa a llegar al 15 %, el inversor cobra su 7,5 %", () => {
+    const l = liquidar({ costo: 10_000_000, precio: 11_000_000, financista: "INVERSOR", tipoIngreso: "COMPRA", margen: 0.15 });
+    expect(l.regla).toBe("INVERSOR_MITADES");
+    const d = conDiferenciaCambio(l, compraDolarizada(10_000_000, 1_000, 900) - 10_000_000);
+    expect(d.ganancia).toBe(2_000_000);
+    expect(d.regla).toBe("INVERSOR_BASE");
+    expect(d.parteInversor).toBe(750_000);
+    expect(d.parteSalon).toBe(1_250_000);
   });
 });

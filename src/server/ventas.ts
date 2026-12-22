@@ -121,7 +121,7 @@ export async function listarOperaciones(filtro: "ABIERTAS" | "CERRADAS" | "ENTRE
 
 /**
  * K10: el capital de la compra que se le devuelve al inversor, dolarizado al dólar del cierre, y la
- * diferencia de cambio contra los pesos de la compra (la absorbe el salón). Sin dólar del cierre, o
+ * diferencia de cambio contra los pesos de la compra (se descuenta de la ganancia antes de repartir, R3). Sin dólar del cierre, o
  * si el auto no es de un inversor, es el valor de compra en pesos.
  */
 function capitalDeCompra(v: { tipoIngreso: string; valorCompraArs: number; tcIngreso: number }, financista: TipoParticipe | undefined, tcVenta: number | null) {
